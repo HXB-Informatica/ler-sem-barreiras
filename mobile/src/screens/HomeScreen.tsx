@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PROJECT } from '../about/projectInfo';
 import type { TeacherGateStore } from '../security/teacherGate';
 import { colors, radii, spacing, type } from '../theme';
-import { TeacherGlyph } from '../ui/ActionGlyph';
+import { BookGlyph, TeacherGlyph } from '../ui/ActionGlyph';
 import { BrandMark } from '../ui/BrandMark';
 import { Button } from '../ui/Button';
 import { useLayout } from '../ui/layout';
@@ -18,6 +18,7 @@ type Props = {
 
 export function HomeScreen({ gate, onTeacher, onStudent, onAbout }: Props) {
   const layout = useLayout();
+  const insets = useSafeAreaInsets();
   const split = layout.isLandscape;
   const logo = split ? 112 : layout.isTablet ? 148 : 120;
   const [asking, setAsking] = useState(false);
@@ -75,24 +76,36 @@ export function HomeScreen({ gate, onTeacher, onStudent, onAbout }: Props) {
           </Text>
         </View>
         <View style={[styles.actions, split && styles.actionsSplit]}>
-          <Button
-            label="Modo Aluno"
-            variant="student"
+          <Pressable
             onPress={onStudent}
-            accessibilityLabel="Abrir modo aluno, para ler e ouvir textos"
-          />
+            accessibilityRole="button"
+            accessibilityLabel="Quero ler. Escolher uma história para ouvir e ler."
+            style={({ pressed }) => [
+              styles.read,
+              layout.isTablet ? styles.readTablet : null,
+              pressed ? styles.teacherPressed : null,
+            ]}>
+            <BookGlyph />
+            <Text style={styles.readTitle} maxFontSizeMultiplier={1.4}>
+              Quero ler
+            </Text>
+            <Text style={styles.readHint} maxFontSizeMultiplier={1.4}>
+              Escolhe uma história
+            </Text>
+          </Pressable>
           <View style={styles.gapWide} />
           <Button label="Sobre o projeto" onPress={onAbout} variant="ghost" />
-          <Text style={styles.footer} maxFontSizeMultiplier={1.5}>
-            {PROJECT.schoolShort}
-          </Text>
         </View>
       </View>
       <Pressable
         onPress={openTeacher}
         accessibilityRole="button"
         accessibilityLabel="Abrir modo professor, protegido por palavra-passe"
-        style={({ pressed }) => [styles.teacher, pressed ? styles.teacherPressed : null]}>
+        style={({ pressed }) => [
+          styles.teacher,
+          { right: Math.max(insets.right, 16), bottom: Math.max(insets.bottom, 56) + 16 },
+          pressed ? styles.teacherPressed : null,
+        ]}>
         <TeacherGlyph />
         <Text style={styles.teacherLabel}>Professor</Text>
       </Pressable>
@@ -149,13 +162,23 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   actions: { width: '100%', maxWidth: 480, alignSelf: 'center' },
+  read: {
+    minHeight: 132,
+    borderRadius: 28,
+    backgroundColor: colors.studentAccent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 18,
+    paddingHorizontal: 20,
+    gap: 4,
+  },
+  readTablet: { minHeight: 156 },
+  readTitle: { color: colors.primaryText, fontSize: 32, fontWeight: '800', textAlign: 'center' },
+  readHint: { color: colors.primaryText, fontSize: 18, fontWeight: '600', textAlign: 'center' },
   gap: { height: 12 },
   gapWide: { height: 24 },
-  footer: { marginTop: 28, textAlign: 'center', color: colors.muted, fontSize: 15, lineHeight: 22 },
   teacher: {
     position: 'absolute',
-    right: 16,
-    bottom: 16,
     minWidth: 88,
     minHeight: 72,
     borderRadius: radii.md,

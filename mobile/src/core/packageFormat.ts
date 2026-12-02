@@ -20,6 +20,9 @@ export function toPackage(content: ReadingContent): ContentPackage {
     createdAtEpochMs: content.createdAtEpochMs,
     updatedAtEpochMs: content.updatedAtEpochMs,
     availableToStudents: content.availableToStudents,
+    ...(content.coverRelativePath
+      ? { coverFile: content.coverRelativePath.split('/').pop() ?? null }
+      : {}),
   };
 }
 
@@ -29,6 +32,7 @@ export function fromPackage(pkg: ContentPackage, audioRelativePath?: string | nu
     title: pkg.title,
     text: pkg.text,
     audioRelativePath: audioRelativePath ?? pkg.audioFile,
+    coverRelativePath: pkg.coverFile ? `contents/${pkg.id}/${pkg.coverFile}` : null,
     durationMs: pkg.durationMs,
     words: ensure(pkg.text, pkg.words),
     syncStatus: pkg.syncStatus,

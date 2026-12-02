@@ -24,7 +24,9 @@ export function StatusChip({ status }: Props) {
       style={[styles.chip, { backgroundColor: tone.bg }]}
       accessibilityRole="text"
       accessibilityLabel={`Estado: ${label}`}>
-      <Text style={[styles.label, { color: tone.fg }]}>{label}</Text>
+      <Text style={[styles.label, { color: tone.fg }]} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }

@@ -38,7 +38,14 @@ Distribuídos pela Google e JetBrains sob as licenças Apache 2.0 aplicáveis a 
 
 ## Identidade visual
 
-O ícone aprovado e a paleta são originais do projeto (Escola Gil Vicente / HXB). Não se redistribuem logótipos de terceiros. Nunito não foi incluída por falta de ficheiro de fonte com licença no repositório; a app usa a tipografia do sistema.
+O ícone aprovado e a paleta são originais do projeto (Escola Gil Vicente / HXB). Não se redistribuem logótipos de terceiros.
+
+## Fontes de leitura (opcionais no Modo Aluno)
+
+- [OpenDyslexic](https://opendyslexic.org/): SIL Open Font License 1.1, Abelardo Gonzalez
+- [Atkinson Hyperlegible](https://brailleinstitute.org/freefont): SIL Open Font License 1.1, Braille Institute of America
+
+Os ficheiros estão em `mobile/assets/fonts/`. A app usa a tipografia do sistema por omissão; o aluno pode escolher estas fontes no menu de acessibilidade.
 
 ## Contributor Covenant
 

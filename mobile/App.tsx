@@ -8,7 +8,7 @@ import { ReaderListScreen } from './src/screens/ReaderListScreen';
 import { ReaderScreen } from './src/screens/ReaderScreen';
 import { TeacherEditScreen } from './src/screens/TeacherEditScreen';
 import { TeacherListScreen } from './src/screens/TeacherListScreen';
-import { createNativeFileBackend, nativeModulesPresent } from './src/native/bridge';
+import { createNativeFileBackend, nativeModulesPresent, summarizeLibrary } from './src/native/bridge';
 import { TeacherGateStore } from './src/security/teacherGate';
 import { ContentRepository } from './src/storage/contentRepository';
 import { createMemoryBackend, type FileBackend } from './src/storage/fileBackend';
@@ -39,7 +39,10 @@ function App() {
     () => (nativeModulesPresent ? createNativeFileBackend() : createMemoryBackend()),
     [],
   );
-  const repository = useMemo(() => new ContentRepository(files), [files]);
+  const repository = useMemo(
+    () => new ContentRepository(files, nativeModulesPresent ? summarizeLibrary : undefined),
+    [files],
+  );
   const gate = useMemo(() => new TeacherGateStore(files), [files]);
   const [route, setRoute] = useState<Route>({ name: 'home' });
 
