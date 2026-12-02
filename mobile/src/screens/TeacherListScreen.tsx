@@ -24,9 +24,11 @@ type Props = {
   onCreate: () => void;
   onOpen: (id: string) => void;
   onAbout: () => void;
+  onDistribute: () => void;
+  onReceive: () => void;
 };
 
-export function TeacherListScreen({ repository, gate, onBack, onCreate, onOpen, onAbout }: Props) {
+export function TeacherListScreen({ repository, gate, onBack, onCreate, onOpen, onAbout, onDistribute, onReceive }: Props) {
   const cached = repository.peekSummaries();
   const [contents, setContents] = useState<ContentSummary[]>(() => (cached ? [...cached] : []));
   const [loaded, setLoaded] = useState(cached != null);
@@ -140,6 +142,28 @@ export function TeacherListScreen({ repository, gate, onBack, onCreate, onOpen, 
           />
         </View>
       </TeacherGatePanel>
+      <View style={styles.actions}>
+        <View style={styles.action}>
+          <Button
+            label="Distribuir conteúdos"
+            onPress={onDistribute}
+            variant="secondary"
+            stacked
+            fill
+            accessibilityLabel="Distribuir histórias para outros tablets"
+          />
+        </View>
+        <View style={styles.action}>
+          <Button
+            label="Receber histórias"
+            onPress={onReceive}
+            variant="secondary"
+            stacked
+            fill
+            accessibilityLabel="Receber histórias de outro tablet"
+          />
+        </View>
+      </View>
       {!loaded ? (
         <EmptyState title="A carregar conteúdos…" message="Um momento." />
       ) : contents.length === 0 ? (

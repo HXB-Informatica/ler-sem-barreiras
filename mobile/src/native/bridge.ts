@@ -104,6 +104,14 @@ export async function unzipWhitelisted(base64: string): Promise<Record<string, s
   return requireFiles().unzipWhitelisted(base64);
 }
 
+export async function unzipWhitelistedFile(path: string): Promise<Record<string, string>> {
+  const native = requireFiles() as LsbFilesNative & { unzipWhitelistedFile?: (path: string) => Promise<Record<string, string>> };
+  if (!native.unzipWhitelistedFile) {
+    throw new Error('A validação do pacote recebido não está disponível neste APK.');
+  }
+  return native.unzipWhitelistedFile(path);
+}
+
 export async function zipFiles(files: Record<string, string>): Promise<string> {
   return requireFiles().zipFiles(files);
 }

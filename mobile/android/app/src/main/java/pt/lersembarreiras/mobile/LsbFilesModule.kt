@@ -234,44 +234,60 @@ class LsbFilesModule(private val ctx: ReactApplicationContext) :
     @ReactMethod
     fun unzipWhitelisted(base64: String, promise: Promise) {
         try {
-            val allowed = setOf(
-                "manifest.json",
-                "metadata.json",
-                "texto.txt",
-                "sync/palavras.json",
-                "audio/leitura.wav",
-            )
             val input = ByteArrayInputStream(Base64.decode(base64, Base64.DEFAULT))
-            val out = Arguments.createMap()
-            var total = 0L
-            var count = 0
-            ZipInputStream(input).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    count++
-                    if (count > 16) {
-                        throw IllegalArgumentException("O pacote tem demasiadas entradas e foi rejeitado.")
-                    }
-                    if (!entry.isDirectory) {
-                        val name = sanitizeZipName(entry.name)
-                        if (name !in allowed) {
-                            throw IllegalArgumentException("O pacote contém um ficheiro não permitido: $name")
-                        }
-                        val bytes = readLimited(zip, entry.compressedSize)
-                        total += bytes.size
-                        if (total > 100L * 1024 * 1024) {
-                            throw IllegalArgumentException("O pacote é demasiado grande e foi rejeitado.")
-                        }
-                        out.putString(name, Base64.encodeToString(bytes, Base64.NO_WRAP))
-                    }
-                    zip.closeEntry()
-                    entry = zip.nextEntry
-                }
-            }
-            promise.resolve(out)
+            promise.resolve(unzipStream(input))
         } catch (error: Exception) {
             promise.reject("LSB", error.message, error)
         }
+    }
+
+    @ReactMethod
+    fun unzipWhitelistedFile(path: String, promise: Promise) {
+        try {
+            val file = PathSafety.resolve(root(), path)
+            file.inputStream().use { stream ->
+                promise.resolve(unzipStream(stream))
+            }
+        } catch (error: Exception) {
+            promise.reject("LSB", error.message, error)
+        }
+    }
+
+    private fun unzipStream(input: java.io.InputStream): com.facebook.react.bridge.WritableMap {
+        val allowed = setOf(
+            "manifest.json",
+            "metadata.json",
+            "texto.txt",
+            "sync/palavras.json",
+            "audio/leitura.wav",
+        )
+        val out = Arguments.createMap()
+        var total = 0L
+        var count = 0
+        ZipInputStream(input).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                count++
+                if (count > 16) {
+                    throw IllegalArgumentException("O pacote tem demasiadas entradas e foi rejeitado.")
+                }
+                if (!entry.isDirectory) {
+                    val name = sanitizeZipName(entry.name)
+                    if (name !in allowed) {
+                        throw IllegalArgumentException("O pacote contém um ficheiro não permitido: $name")
+                    }
+                    val bytes = readLimited(zip, entry.compressedSize)
+                    total += bytes.size
+                    if (total > 100L * 1024 * 1024) {
+                        throw IllegalArgumentException("O pacote é demasiado grande e foi rejeitado.")
+                    }
+                    out.putString(name, Base64.encodeToString(bytes, Base64.NO_WRAP))
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+        return out
     }
 
     @ReactMethod

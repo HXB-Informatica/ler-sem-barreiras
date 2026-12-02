@@ -6,6 +6,8 @@ import { AboutScreen } from './src/screens/AboutScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { ReaderListScreen } from './src/screens/ReaderListScreen';
 import { ReaderScreen } from './src/screens/ReaderScreen';
+import { DistributeScreen } from './src/screens/DistributeScreen';
+import { ReceiveStoriesScreen } from './src/screens/ReceiveStoriesScreen';
 import { TeacherEditScreen } from './src/screens/TeacherEditScreen';
 import { TeacherListScreen } from './src/screens/TeacherListScreen';
 import { createNativeFileBackend, nativeModulesPresent, summarizeLibrary } from './src/native/bridge';
@@ -21,6 +23,8 @@ type AppRoute =
   | { name: 'home' }
   | { name: 'teacher' }
   | { name: 'teacher-edit'; id: string | null }
+  | { name: 'distribute' }
+  | { name: 'receive' }
   | { name: 'reader' }
   | { name: 'reader-view'; id: string };
 
@@ -79,7 +83,15 @@ function App() {
           onCreate={() => setRoute({ name: 'teacher-edit', id: null })}
           onOpen={id => setRoute({ name: 'teacher-edit', id })}
           onAbout={() => openAbout({ name: 'teacher' })}
+          onDistribute={() => setRoute({ name: 'distribute' })}
+          onReceive={() => setRoute({ name: 'receive' })}
         />
+      ) : null}
+      {route.name === 'distribute' ? (
+        <DistributeScreen repository={repository} files={files} onBack={() => setRoute({ name: 'teacher' })} />
+      ) : null}
+      {route.name === 'receive' ? (
+        <ReceiveStoriesScreen repository={repository} files={files} onBack={() => setRoute({ name: 'teacher' })} />
       ) : null}
       {route.name === 'teacher-edit' ? (
         <TeacherEditScreen
