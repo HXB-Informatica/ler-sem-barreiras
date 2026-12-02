@@ -1,0 +1,21 @@
+{
+  "migIndex": 1,
+  "data": [
+    {
+      "path": "assets/fonts/AtkinsonHyperlegible-Bold.ttf",
+      "sha1": "f59eb39c53d668d32be2c4628364b3a2963b8efa"
+    },
+    {
+      "path": "assets/fonts/AtkinsonHyperlegible-Regular.ttf",
+      "sha1": "fb83bbd7ff7a16b79a531e1d3265dfb2f75f5c34"
+    },
+    {
+      "path": "assets/fonts/OpenDyslexic-Bold.otf",
+      "sha1": "9cba782ff43cf43664d00089a825b9f7ac318908"
+    },
+    {
+      "path": "assets/fonts/OpenDyslexic-Regular.otf",
+      "sha1": "19e9a33811f9b2cf2c2aad34ec67bc7207742a14"
+    }
+  ]
+}

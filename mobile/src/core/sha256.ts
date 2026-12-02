@@ -85,6 +85,120 @@ export function sha256Utf8(text: string): string {
   return sha256Bytes(new TextEncoder().encode(text));
 }
 
+/** Incremental SHA-256 so a transfer can hash a file without holding it all in memory. */
+export class StreamingSha256 {
+  private h0 = 0x6a09e667;
+  private h1 = 0xbb67ae85;
+  private h2 = 0x3c6ef372;
+  private h3 = 0xa54ff53a;
+  private h4 = 0x510e527f;
+  private h5 = 0x9b05688c;
+  private h6 = 0x1f83d9ab;
+  private h7 = 0x5be0cd19;
+  private readonly pending = new Uint8Array(64);
+  private pendingLen = 0;
+  private totalBytes = 0;
+  private done = false;
+  private readonly words = new Uint32Array(64);
+
+  update(data: Uint8Array): void {
+    if (this.done) {
+      throw new Error('A soma SHA-256 já foi fechada.');
+    }
+    if (data.length === 0) {
+      return;
+    }
+    this.totalBytes += data.length;
+    let offset = 0;
+    if (this.pendingLen > 0) {
+      const take = Math.min(64 - this.pendingLen, data.length);
+      this.pending.set(data.subarray(0, take), this.pendingLen);
+      this.pendingLen += take;
+      offset = take;
+      if (this.pendingLen === 64) {
+        this.compress(this.pending, 0);
+        this.pendingLen = 0;
+      }
+    }
+    while (offset + 64 <= data.length) {
+      this.compress(data, offset);
+      offset += 64;
+    }
+    if (offset < data.length) {
+      this.pending.set(data.subarray(offset), 0);
+      this.pendingLen = data.length - offset;
+    }
+  }
+
+  digest(): string {
+    if (this.done) {
+      throw new Error('A soma SHA-256 já foi fechada.');
+    }
+    this.done = true;
+    const bitLen = this.totalBytes * 8;
+    const padLen = this.pendingLen < 56 ? 64 : 128;
+    const padded = new Uint8Array(padLen);
+    padded.set(this.pending.subarray(0, this.pendingLen));
+    padded[this.pendingLen] = 0x80;
+    const view = new DataView(padded.buffer);
+    const hi = Math.floor(bitLen / 0x100000000);
+    view.setUint32(padLen - 8, hi, false);
+    view.setUint32(padLen - 4, bitLen >>> 0, false);
+    this.compress(padded, 0);
+    if (padLen === 128) {
+      this.compress(padded, 64);
+    }
+    return [this.h0, this.h1, this.h2, this.h3, this.h4, this.h5, this.h6, this.h7]
+      .map(value => value.toString(16).padStart(8, '0'))
+      .join('');
+  }
+
+  private compress(block: Uint8Array, offset: number): void {
+    const view = new DataView(block.buffer, block.byteOffset, block.byteLength);
+    const w = this.words;
+    for (let i = 0; i < 16; i++) {
+      w[i] = view.getUint32(offset + i * 4, false);
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = this.h0;
+    let b = this.h1;
+    let c = this.h2;
+    let d = this.h3;
+    let e = this.h4;
+    let f = this.h5;
+    let g = this.h6;
+    let h = this.h7;
+    for (let i = 0; i < 64; i++) {
+      const s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + s1 + ch + K[i] + w[i]) >>> 0;
+      const s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (s0 + maj) >>> 0;
+      h = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+    this.h0 = (this.h0 + a) >>> 0;
+    this.h1 = (this.h1 + b) >>> 0;
+    this.h2 = (this.h2 + c) >>> 0;
+    this.h3 = (this.h3 + d) >>> 0;
+    this.h4 = (this.h4 + e) >>> 0;
+    this.h5 = (this.h5 + f) >>> 0;
+    this.h6 = (this.h6 + g) >>> 0;
+    this.h7 = (this.h7 + h) >>> 0;
+  }
+}
+
 export function bytesFromBase64(base64: string): Uint8Array {
   const binary = globalThis.atob(base64);
   const out = new Uint8Array(binary.length);

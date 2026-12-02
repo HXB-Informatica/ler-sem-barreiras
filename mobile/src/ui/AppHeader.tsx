@@ -6,9 +6,21 @@ type Props = {
   onBack: () => void;
   onAbout?: () => void;
   accessibilityBackLabel?: string;
+  highContrast?: boolean;
+  titleFontFamily?: string;
 };
 
-export function AppHeader({ title, onBack, onAbout, accessibilityBackLabel = 'Voltar' }: Props) {
+export function AppHeader({
+  title,
+  onBack,
+  onAbout,
+  accessibilityBackLabel = 'Voltar',
+  highContrast = false,
+  titleFontFamily,
+}: Props) {
+  const titleColor = highContrast ? colors.contrastFg : colors.text;
+  const glyphColor = highContrast ? colors.contrastFg : colors.primaryDeep;
+  const btnBg = highContrast ? '#2A2A2A' : colors.secondary;
   return (
     <View style={styles.bar}>
       <Pressable
@@ -16,12 +28,15 @@ export function AppHeader({ title, onBack, onAbout, accessibilityBackLabel = 'Vo
         accessibilityRole="button"
         accessibilityLabel={accessibilityBackLabel}
         hitSlop={8}
-        style={styles.iconBtn}>
-        <Text style={styles.backGlyph} importantForAccessibility="no">
+        style={[styles.iconBtn, { backgroundColor: btnBg }]}>
+        <Text style={[styles.backGlyph, { color: glyphColor }]} importantForAccessibility="no">
           ‹
         </Text>
       </Pressable>
-      <Text style={styles.title} numberOfLines={2} accessibilityRole="header">
+      <Text
+        style={[styles.title, { color: titleColor }, titleFontFamily ? { fontFamily: titleFontFamily } : null]}
+        numberOfLines={2}
+        accessibilityRole="header">
         {title}
       </Text>
       {onAbout ? (
@@ -30,8 +45,8 @@ export function AppHeader({ title, onBack, onAbout, accessibilityBackLabel = 'Vo
           accessibilityRole="button"
           accessibilityLabel="Sobre o projeto"
           hitSlop={8}
-          style={styles.iconBtn}>
-          <Text style={styles.infoGlyph} importantForAccessibility="no">
+          style={[styles.iconBtn, { backgroundColor: btnBg }]}>
+          <Text style={[styles.infoGlyph, { color: glyphColor }]} importantForAccessibility="no">
             i
           </Text>
         </Pressable>

@@ -1,4 +1,4 @@
-import { emptyWordTiming, isReadyForStudent, type ReadingContent } from '../models';
+import { emptyWordTiming, isReadyForStudent, summaryIsReady, toContentSummary, type ReadingContent } from '../models';
 import { currentWordIndex } from '../timeValidator';
 
 function content(partial: Partial<ReadingContent>): ReadingContent {
@@ -79,5 +79,31 @@ describe('isReadyForStudent', () => {
 
   it('hides failed synchronization', () => {
     expect(isReadyForStudent(content({ syncStatus: 'FAILED', availableToStudents: true }))).toBe(false);
+  });
+
+  it('uses the same readiness rule for library summaries', () => {
+    const samples = [
+      content({}),
+      content({ availableToStudents: false }),
+      content({ audioRelativePath: null }),
+      content({ text: '   ' }),
+      content({ syncStatus: 'FAILED', availableToStudents: true }),
+      content({
+        words: [
+          emptyWordTiming({
+            text: 'Olá',
+            startChar: 0,
+            endChar: 3,
+            startMs: null,
+            endMs: null,
+            needsReview: true,
+            state: 'REVIEW',
+          }),
+        ],
+      }),
+    ];
+    for (const sample of samples) {
+      expect(summaryIsReady(toContentSummary(sample))).toBe(isReadyForStudent(sample));
+    }
   });
 });
