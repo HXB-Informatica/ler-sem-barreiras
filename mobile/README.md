@@ -37,6 +37,20 @@ cd mobile\android
 
 O APK fica em `mobile/android/app/build/outputs/apk/debug/`.
 
+## Modo Professor
+
+No ecrã inicial, o **Modo Aluno** fica em destaque. O **Modo Professor** está no canto inferior direito, com ícone, e pede palavra-passe.
+
+A palavra-passe inicial, em cada instalação, é `LerSemBarreiras`. Fica só neste tablet, em `filesDir/lsb/teacher-gate.json`, guardada como SHA-256. Não é enviada para lado nenhum.
+
+Depois de entrar, em **Palavra-passe do modo** é possível:
+
+- alterar a palavra-passe (é preciso a actual);
+- desactivá-la temporariamente, para sessões de teste ou desenvolvimento;
+- voltar a exigi-la, com a palavra-passe que já estava gravada.
+
+Enquanto estiver desactivada, o canto do professor abre directamente.
+
 ## O que já existe
 
 - Modo Professor: criar texto, gravar WAV PCM 16 kHz, importar áudio WAV, importar `.lsb`, guardar localmente
