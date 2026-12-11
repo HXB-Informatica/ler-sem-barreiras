@@ -36,6 +36,7 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 import pt.lersembarreiras.mobile.distribution.LocalConnect
 import pt.lersembarreiras.mobile.distribution.createLocalIdentity
+import pt.lersembarreiras.mobile.distribution.formatSha256
 import pt.lersembarreiras.mobile.distribution.sha256Hex
 
 class LsbDistributionModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
@@ -407,7 +408,7 @@ class LsbDistributionModule(private val ctx: ReactApplicationContext) : ReactCon
                         digest.update(buffer, 0, read)
                     }
                 }
-                promise.resolve(sha256Hex(digest.digest()))
+                promise.resolve(formatSha256(digest.digest()))
             } catch (error: Exception) {
                 promise.reject("FILES", error.message, error)
             }

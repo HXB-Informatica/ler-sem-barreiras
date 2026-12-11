@@ -61,6 +61,11 @@ internal fun createLocalIdentity(): LocalIdentity {
 
 internal fun sha256Hex(bytes: ByteArray): String {
     val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+    return formatSha256(digest)
+}
+
+/** Writes an already computed SHA-256 digest. Hashing these 32 bytes again would reject a valid file. */
+internal fun formatSha256(digest: ByteArray): String {
     return digest.joinToString("") { byte -> "%02x".format(byte) }
 }
 
