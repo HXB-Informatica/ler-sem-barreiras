@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DistributionServer, privateAddresses } from './distribution';
 import { computerLabel, loadOrCreateIdentity } from './identity';
 import { StoryLibrary } from './library';
+import { UpdateLibrary } from './updates';
 import { renderPage } from './page';
 
 type TrustFile = { deviceId: string; name: string; tokenHash: string; revoked: boolean };
@@ -19,6 +20,7 @@ export type AppOptions = {
 
 export class ContentApp {
   readonly library: StoryLibrary;
+  readonly updates: UpdateLibrary;
   readonly distribution: DistributionServer;
   readonly token = randomBytes(16).toString('hex');
   uiPort = 0;
@@ -29,11 +31,19 @@ export class ContentApp {
     mkdirSync(options.dataDir, { recursive: true });
     this.identity = loadOrCreateIdentity(options.dataDir);
     this.library = new StoryLibrary(options.dataDir);
-    this.distribution = new DistributionServer(this.identity, this.library, () => this.readTrust(), records => this.writeTrust(records));
+    this.updates = new UpdateLibrary(options.dataDir);
+    this.distribution = new DistributionServer(
+      this.identity,
+      this.library,
+      this.updates,
+      () => this.readTrust(),
+      records => this.writeTrust(records),
+    );
   }
 
   async start(): Promise<void> {
     await this.library.load();
+    await this.updates.load();
     const page = renderPage(this.token);
     const ui = createServer((request, response) => {
       void this.route(request, response, page);
@@ -88,6 +98,17 @@ export class ContentApp {
         title: item.title,
         sizeBytes: item.sizeBytes,
         status: item.status,
+        message: item.message,
+      })),
+      updates: this.updates.list().map(item => ({
+        path: item.path,
+        title: item.applicationName,
+        versionName: item.versionName,
+        versionCode: item.versionCode,
+        sizeBytes: item.sizeBytes,
+        sha256: item.sha256,
+        signatureSha256: item.signatureSha256,
+        included: item.included,
         message: item.message,
       })),
     };
@@ -167,13 +188,30 @@ export class ContentApp {
       const notes = await this.library.addFolder(folders[0]);
       return notes.join(' ');
     }
+    if (path === '/api/updates/add') {
+      const paths = Array.isArray(body.paths) ? body.paths.map(String) : [];
+      const notes = await this.updates.addPaths(paths, String(body.notes ?? ''));
+      return notes.join(' ');
+    }
+    if (path === '/api/updates/pick') {
+      const paths = pickApk();
+      if (paths.length === 0) {
+        return 'Nenhuma atualização foi escolhida.';
+      }
+      const notes = await this.updates.addPaths(paths, String(body.notes ?? ''));
+      return notes.join(' ');
+    }
+    if (path === '/api/updates/remove') {
+      this.updates.remove(String(body.path ?? ''));
+      return 'A atualização saiu da lista. O ficheiro original não foi apagado.';
+    }
     if (path === '/api/library/remove') {
       this.library.remove(String(body.path ?? ''));
       return 'A história saiu da lista. O ficheiro original não foi apagado.';
     }
     if (path === '/api/server/start') {
-      if (this.library.shared().length === 0) {
-        throw new Error('Adicione pelo menos uma história pronta antes de activar o servidor.');
+      if (this.library.shared().length === 0 && !this.updates.offered()) {
+        throw new Error('Adicione pelo menos uma história pronta ou uma atualização válida antes de activar o servidor.');
       }
       await this.distribution.start(this.options.distributionPort ?? 47123);
       return 'Servidor activo. Autorize cada tablet que pedir ligação.';
@@ -264,6 +302,22 @@ function allowPrivateFirewall(port: number): string {
     return 'O Windows pediu autorização de administrador. Se aceitou, a porta fica disponível em redes privadas.';
   }
   return `Não foi possível criar a regra automaticamente. Pode autorizá-la numa rede privada com: netsh ${args.join(' ')}`;
+}
+
+function pickApk(): string[] {
+  const script = `
+Add-Type -AssemblyName System.Windows.Forms
+$dialog = New-Object System.Windows.Forms.OpenFileDialog
+$dialog.Filter = 'Atualizacoes (*.apk)|*.apk'
+$dialog.Multiselect = $false
+$dialog.Title = 'Adicionar atualizacao da aplicacao'
+if ($dialog.ShowDialog() -eq 'OK') { $dialog.FileName }
+`;
+  const result = spawnSync('powershell', ['-NoProfile', '-STA', '-Command', script], { encoding: 'utf8', windowsHide: false });
+  return result.stdout
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
 }
 
 function pickPaths(folder: boolean): string[] {

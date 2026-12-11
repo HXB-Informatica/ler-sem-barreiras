@@ -1,6 +1,6 @@
 import { createServer as createTlsServer, type TLSSocket } from 'node:tls';
 import { networkInterfaces } from 'node:os';
-import { MAX_CLIENTS, RESOURCE_STORY } from '../../../mobile/src/distribution/protocol/constants';
+import { MAX_CLIENTS, RESOURCE_APP_UPDATE, RESOURCE_STORY } from '../../../mobile/src/distribution/protocol/constants';
 import type { CatalogResource } from '../../../mobile/src/distribution/protocol/messages';
 import { ServerPeer } from '../../../mobile/src/distribution/protocol/peer';
 import { createPairingChallenge, tokenHash, type PairingChallenge } from '../../../mobile/src/distribution/protocol/pairing';
@@ -9,6 +9,7 @@ import { announce } from './advertise';
 import type { ServerIdentity } from './identity';
 import { computerLabel } from './identity';
 import type { StoryLibrary } from './library';
+import type { UpdateLibrary } from './updates';
 import { readFileSlice } from './zipLsb';
 
 export type PendingDevice = { deviceId: string; deviceName: string };
@@ -50,6 +51,7 @@ export class DistributionServer {
   constructor(
     private readonly identity: ServerIdentity,
     private readonly library: StoryLibrary,
+    private readonly updates: UpdateLibrary,
     private readonly loadTrust: () => TrustFile[],
     private readonly saveTrust: (records: TrustFile[]) => void,
   ) {
@@ -270,8 +272,8 @@ export class DistributionServer {
         this.trust = [...this.trust.filter(item => item.deviceId !== deviceId), next];
         this.saveTrust(this.trust);
       },
-      catalog: (): CatalogResource[] =>
-        this.library.shared().map(item => ({
+      catalog: (): CatalogResource[] => {
+        const stories = this.library.shared().map(item => ({
           type: RESOURCE_STORY,
           id: item.contentId,
           title: item.title,
@@ -283,8 +285,53 @@ export class DistributionServer {
           syncStatus: item.syncStatus,
           published: item.published,
           durationMs: item.durationMs,
-        })),
-      openResource: async (_type: string, id: string) => {
+        }));
+        const update = this.updates.offered();
+        if (!update) {
+          return stories;
+        }
+        return [
+          ...stories,
+          {
+            type: RESOURCE_APP_UPDATE,
+            id: update.id,
+            title: `${update.applicationName} ${update.versionName}`,
+            version: update.versionCode,
+            createdAtEpochMs: update.publishedAtEpochMs,
+            updatedAtEpochMs: update.publishedAtEpochMs,
+            sizeBytes: update.sizeBytes,
+            sha256: update.sha256,
+            syncStatus: 'UPDATE',
+            published: true,
+            durationMs: 0,
+            update: {
+              applicationName: update.applicationName,
+              applicationId: update.applicationId,
+              versionCode: update.versionCode,
+              versionName: update.versionName,
+              sizeBytes: update.sizeBytes,
+              sha256: update.sha256,
+              signatureSha256: update.signatureSha256,
+              minSdk: update.minSdk,
+              abis: update.abis,
+              publishedAtEpochMs: update.publishedAtEpochMs,
+              notes: update.notes,
+            },
+          },
+        ];
+      },
+      openResource: async (type: string, id: string) => {
+        if (type === RESOURCE_APP_UPDATE) {
+          const update = this.updates.offered();
+          if (!update || update.id !== id) {
+            return null;
+          }
+          return {
+            sizeBytes: update.sizeBytes,
+            sha256: update.sha256,
+            read: (offset: number, length: number) => readFileSlice(update.path, offset, length),
+          };
+        }
         const story = this.library.findShared(id);
         if (!story) {
           return null;
@@ -323,13 +370,14 @@ export class DistributionServer {
 
   private upsertTransfer(transferId: string, storyId: string, sent: number, total: number, status: string): void {
     const story = this.library.shared().find(item => item.contentId === storyId);
+    const update = this.updates.offered();
     const deviceName = this.deviceNameForStory(transferId);
     const existing = this.transfers.find(item => item.transferId === transferId);
     const started = existing?.startedAt ?? Date.now();
     const elapsed = Math.max(0.001, (Date.now() - started) / 1000);
     const view: TransferView & { startedAt: number } = {
       transferId,
-      title: story?.title ?? 'História',
+      title: story?.title ?? (update && update.id === storyId ? `Atualização ${update.versionName}` : 'História'),
       deviceName,
       sent: status === 'Concluída' && total > 0 ? total : sent,
       total,

@@ -416,6 +416,97 @@ class LsbDistributionModule(private val ctx: ReactApplicationContext) : ReactCon
     }
 
     @ReactMethod
+    fun deviceFacts(promise: Promise) {
+        promise.resolve(
+            mapOfFacts(
+                mapOf(
+                    "sdk" to Build.VERSION.SDK_INT,
+                    "abis" to Build.SUPPORTED_ABIS.toList(),
+                    "freeBytes" to UpdateInstaller.freeBytes(ctx),
+                ),
+            ),
+        )
+    }
+
+    @ReactMethod
+    fun installedIdentity(promise: Promise) {
+        try {
+            promise.resolve(mapOfFacts(UpdateInstaller.installed(ctx)))
+        } catch (error: Exception) {
+            promise.reject("UPDATE", error.message, error)
+        }
+    }
+
+    @ReactMethod
+    fun inspectApk(path: String, promise: Promise) {
+        try {
+            val file = PathSafety.resolve(root(), path)
+            promise.resolve(mapOfFacts(UpdateInstaller.inspect(ctx, file)))
+        } catch (error: Exception) {
+            promise.reject("UPDATE", error.message, error)
+        }
+    }
+
+    @ReactMethod
+    fun freeBytes(promise: Promise) {
+        promise.resolve(UpdateInstaller.freeBytes(ctx).toDouble())
+    }
+
+    @ReactMethod
+    fun canInstallPackages(promise: Promise) {
+        promise.resolve(UpdateInstaller.canInstall(ctx))
+    }
+
+    @ReactMethod
+    fun openInstallSettings(promise: Promise) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val intent = android.content.Intent(
+                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    android.net.Uri.parse("package:${ctx.packageName}"),
+                )
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(intent)
+            }
+            promise.resolve(null)
+        } catch (error: Exception) {
+            promise.reject("UPDATE", error.message, error)
+        }
+    }
+
+    @ReactMethod
+    fun installApk(path: String, promise: Promise) {
+        try {
+            val file = PathSafety.resolve(root(), path)
+            UpdateInstaller.install(ctx, file)
+            promise.resolve("awaiting-user")
+        } catch (error: Exception) {
+            promise.reject("UPDATE", error.message, error)
+        }
+    }
+
+    @ReactMethod
+    fun consumeInstallResult(promise: Promise) {
+        val result = UpdateInstaller.consumeResult(ctx)
+        if (result == null) {
+            promise.resolve(null)
+            return
+        }
+        promise.resolve(mapOfFacts(result))
+    }
+
+    @ReactMethod
+    fun exportLibraryCopy(promise: Promise) {
+        executor.execute {
+            try {
+                promise.resolve(UpdateInstaller.copyLibrary(ctx))
+            } catch (error: Exception) {
+                promise.reject("UPDATE", error.message, error)
+            }
+        }
+    }
+
+    @ReactMethod
     fun deleteRelative(path: String, promise: Promise) {
         try {
             val file = PathSafety.resolve(root(), path)
@@ -606,6 +697,25 @@ class LsbDistributionModule(private val ctx: ReactApplicationContext) : ReactCon
     }
 
     private fun root(): File = File(ctx.filesDir, "lsb").apply { mkdirs() }
+
+    private fun mapOfFacts(values: Map<String, Any>): com.facebook.react.bridge.WritableMap {
+        val map = Arguments.createMap()
+        values.forEach { (key, value) ->
+            when (value) {
+                is String -> map.putString(key, value)
+                is Int -> map.putInt(key, value)
+                is Long -> map.putDouble(key, value.toDouble())
+                is Double -> map.putDouble(key, value)
+                is Boolean -> map.putBoolean(key, value)
+                is List<*> -> {
+                    val array = Arguments.createArray()
+                    value.forEach { item -> array.pushString(item?.toString() ?: "") }
+                    map.putArray(key, array)
+                }
+            }
+        }
+        return map
+    }
 
     private class Outgoing(val bytes: ByteArray, val promise: Promise)
 

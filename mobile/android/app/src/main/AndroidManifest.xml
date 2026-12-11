@@ -14,6 +14,7 @@
     </queries>
     <!-- Sockets locais. A aplicação não chama serviços externos. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
@@ -54,6 +55,13 @@
             <data android:mimeType="application/octet-stream" />
         </intent-filter>
       </activity>
+      <receiver
+          android:name=".UpdateInstallReceiver"
+          android:exported="false">
+          <intent-filter>
+              <action android:name="pt.lersembarreiras.mobile.UPDATE_STATUS" />
+          </intent-filter>
+      </receiver>
       <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.files"

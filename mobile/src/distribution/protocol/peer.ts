@@ -5,10 +5,12 @@ import {
   ErrorCode,
   FrameType,
   MAX_RESOURCE_BYTES,
+  MAX_UPDATE_BYTES,
   PROTOCOL_VERSION,
   RESOURCE_APP_UPDATE,
   RESOURCE_STORY,
 } from './constants';
+import { isServedType } from './catalog';
 import { decodeJson, encodeFrame, encodeJsonFrame, FrameParser, ProtocolError } from './frame';
 import {
   decodeChunk,
@@ -244,7 +246,7 @@ export class ServerPeer {
       }
       if (type === FrameType.CATALOG_REQUEST) {
         const resources = await this.hooks.catalog();
-        this.send(FrameType.CATALOG, { resources: resources.filter(item => item.type === RESOURCE_STORY) } satisfies CatalogMessage);
+        this.send(FrameType.CATALOG, { resources: resources.filter(item => isServedType(item.type)) } satisfies CatalogMessage);
         return;
       }
       if (type === FrameType.TRANSFER_REQUEST) {
@@ -317,24 +319,28 @@ export class ServerPeer {
       this.sendError(ErrorCode.UNAUTHORIZED, 'Este tablet ainda não foi autorizado pelo professor.');
       return;
     }
-    if (request.type === RESOURCE_APP_UPDATE) {
-      this.sendError(
-        ErrorCode.UNSUPPORTED,
-        'A distribuição da aplicação ainda não está disponível. No futuro exigirá assinatura, identificador do pacote, versionCode e o instalador oficial do Android.',
-      );
-      return;
-    }
-    if (request.type !== RESOURCE_STORY) {
+    if (request.type !== RESOURCE_STORY && request.type !== RESOURCE_APP_UPDATE) {
       this.sendError(ErrorCode.UNSUPPORTED, 'Este tipo de conteúdo não pode ser transferido.');
       return;
     }
     const body = await this.hooks.openResource(request.type, request.id);
     if (!body) {
-      this.sendError(ErrorCode.NOT_FOUND, 'Essa história não está a ser partilhada.');
+      this.sendError(
+        ErrorCode.NOT_FOUND,
+        request.type === RESOURCE_APP_UPDATE
+          ? 'Não há uma atualização da aplicação para enviar.'
+          : 'Essa história não está a ser partilhada.',
+      );
       return;
     }
-    if (body.sizeBytes > MAX_RESOURCE_BYTES) {
-      this.sendError(ErrorCode.PROTOCOL, 'A história excede o tamanho máximo permitido.');
+    const limit = request.type === RESOURCE_APP_UPDATE ? MAX_UPDATE_BYTES : MAX_RESOURCE_BYTES;
+    if (body.sizeBytes > limit || body.sizeBytes < 0) {
+      this.sendError(
+        ErrorCode.PROTOCOL,
+        request.type === RESOURCE_APP_UPDATE
+          ? 'A atualização excede o tamanho máximo permitido.'
+          : 'A história excede o tamanho máximo permitido.',
+      );
       return;
     }
     const offset = Math.max(0, request.offset | 0);
@@ -530,6 +536,7 @@ export class ClientPeer {
     sink: DownloadSink,
     offset = 0,
     prefix?: Uint8Array | ((hasher: StreamingSha256) => Promise<void> | void),
+    type: 'story' | 'app-update' = 'story',
   ): Promise<{ sha256: string; sizeBytes: number }> {
     const transferId = randomUuid();
     const hasher = new StreamingSha256();
@@ -537,7 +544,7 @@ export class ClientPeer {
       typeof prefix === 'function'
         ? Promise.resolve(prefix(hasher))
         : Promise.resolve(prefix && prefix.length > 0 ? primeHasher(hasher, prefix) : undefined);
-    return prepared.then(() => this.requestDownload(resourceId, sink, offset, hasher, transferId));
+    return prepared.then(() => this.requestDownload(resourceId, sink, offset, hasher, transferId, type));
   }
 
   private requestDownload(
@@ -546,6 +553,7 @@ export class ClientPeer {
     offset: number,
     hasher: StreamingSha256,
     transferId: string,
+    type: 'story' | 'app-update',
   ): Promise<{ sha256: string; sizeBytes: number }> {
     this.maxRead = 0;
     this.settled = null;
@@ -553,7 +561,7 @@ export class ClientPeer {
     const pending = this.waitJson<TransferReadyMessage>([FrameType.TRANSFER_READY, FrameType.ERROR]);
     this.send(FrameType.TRANSFER_REQUEST, {
       transferId,
-      type: RESOURCE_STORY,
+      type,
       id: resourceId,
       offset,
     } satisfies TransferRequestMessage);
