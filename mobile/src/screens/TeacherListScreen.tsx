@@ -26,9 +26,10 @@ type Props = {
   onAbout: () => void;
   onDistribute: () => void;
   onReceive: () => void;
+  onUpdate: () => void;
 };
 
-export function TeacherListScreen({ repository, gate, onBack, onCreate, onOpen, onAbout, onDistribute, onReceive }: Props) {
+export function TeacherListScreen({ repository, gate, onBack, onCreate, onOpen, onAbout, onDistribute, onReceive, onUpdate }: Props) {
   const cached = repository.peekSummaries();
   const [contents, setContents] = useState<ContentSummary[]>(() => (cached ? [...cached] : []));
   const [loaded, setLoaded] = useState(cached != null);
@@ -161,6 +162,18 @@ export function TeacherListScreen({ repository, gate, onBack, onCreate, onOpen, 
             stacked
             fill
             accessibilityLabel="Receber histórias de outro tablet"
+          />
+        </View>
+      </View>
+      <View style={styles.actions}>
+        <View style={styles.action}>
+          <Button
+            label="Atualizar aplicação"
+            onPress={onUpdate}
+            variant="secondary"
+            stacked
+            fill
+            accessibilityLabel="Atualizar a aplicação a partir do servidor local"
           />
         </View>
       </View>

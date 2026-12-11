@@ -30,7 +30,7 @@ O QR é JSON curto: `v`, `n` (nome), `h` (endereço), `p` (porta), `d` (id), `c`
 | flags | 2 |
 | tamanho da carga | 4 |
 
-A carga máxima é 256 KiB. Uma história não pode exceder 100 MiB, o mesmo tecto do pacote `.lsb`.
+A carga máxima é 256 KiB. Uma história não pode exceder 100 MiB, o mesmo tecto do pacote `.lsb`. Uma atualização da aplicação tem um tecto próprio de 1 GiB e não altera o limite das histórias.
 
 ## Tipos
 
@@ -86,7 +86,7 @@ Cada recurso:
 }
 ```
 
-`type` pode ser `story` ou, no futuro, `app-update`. O servidor actual responde `unsupported_resource` a `app-update` e não envia o ficheiro.
+`type` pode ser `story` ou `app-update`. O identificador de uma atualização é `app-` seguido do `versionCode`. O servidor só envia o APK que validou; se não houver atualização, responde `not_found`.
 
 `published` segue a regra já usada no Modo Aluno. Não é um campo novo do `.lsb`.
 
@@ -106,4 +106,4 @@ O receptor marca o recurso como novo, já presente ou alterado. "Já presente" u
 
 ## Actualização da aplicação
 
-Não faz parte desta fase. Um `app-update` futuro teria de transportar um APK, e o receptor teria de verificar a assinatura, o identificador `pt.lersembarreiras.mobile`, o `versionCode` e chamar o instalador oficial do Android. O canal das histórias não fica à espera dessa verificação.
+O recurso `app-update` transporta um APK. O catálogo inclui o manifesto, mas o receptor não instala a partir desses dados: volta a ler o ficheiro, confirma SHA-256, identificador, assinatura, `versionCode`, Android mínimo e arquitetura, e só então pede a instalação oficial. O canal das histórias não faz essa verificação. Ver `APK_UPDATES.md`.

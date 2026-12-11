@@ -1,4 +1,4 @@
-import { RESOURCE_STORY } from './constants';
+import { RESOURCE_APP_UPDATE, RESOURCE_STORY } from './constants';
 import type { CatalogResource, ResourceType } from './messages';
 
 export type LocalStoryRef = {
@@ -19,7 +19,7 @@ export function classifyCatalog(
   shaByContentId: Readonly<Record<string, string>> = {},
 ): ClassifiedResource[] {
   const byId = new Map(local.map(item => [item.id, item]));
-  return resources.map(resource => {
+  return resources.filter(resource => resource.type !== RESOURCE_APP_UPDATE).map(resource => {
     const known = byId.get(resource.id);
     const sameBytes = shaByContentId[resource.id]?.toLowerCase() === resource.sha256.toLowerCase();
     let presence: CatalogPresence = 'new';
@@ -51,5 +51,5 @@ export function storyResource(input: {
 }
 
 export function isServedType(type: string): type is ResourceType {
-  return type === RESOURCE_STORY;
+  return type === RESOURCE_STORY || type === RESOURCE_APP_UPDATE;
 }

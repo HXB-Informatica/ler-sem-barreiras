@@ -8,7 +8,7 @@
   "scripts": {
     "build": "esbuild src/main.ts --bundle --platform=node --target=node22 --tsconfig=tsconfig.json --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
-    "test": "esbuild test/integration.test.ts --bundle --platform=node --target=node22 --tsconfig=tsconfig.json --outfile=dist/integration.test.cjs && node --test dist/integration.test.cjs",
+    "test": "esbuild test/integration.test.ts test/apk.test.ts --bundle --platform=node --target=node22 --tsconfig=tsconfig.json --outdir=dist --out-extension:.js=.cjs && node --test dist/integration.test.cjs dist/apk.test.cjs",
     "package": "node scripts/package-windows.js"
   },
   "dependencies": {

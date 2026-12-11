@@ -7,6 +7,8 @@ export const HEADER_BYTES = 12;
 export const DEFAULT_CHUNK_BYTES = 48 * 1024;
 export const MAX_PAYLOAD_BYTES = 256 * 1024;
 export const MAX_RESOURCE_BYTES = 100 * 1024 * 1024;
+/** Independent of story packages. The current standalone APK is about 748 MiB. */
+export const MAX_UPDATE_BYTES = 1024 * 1024 * 1024;
 export const NSD_SERVICE_TYPE = '_lsb._tcp.';
 export const PAIRING_TTL_MS = 10 * 60 * 1000;
 export const MAX_CLIENTS = 5;

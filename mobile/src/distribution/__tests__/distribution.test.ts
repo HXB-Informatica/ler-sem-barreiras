@@ -8,7 +8,7 @@ import { createMemoryBackend } from '../../storage/fileBackend';
 import { importVerifiedStory } from '../content/importReceived';
 import { unzipStore, zipStore } from '../content/lsbZip';
 import { classifyCatalog } from '../protocol/catalog';
-import { ErrorCode, FrameType } from '../protocol/constants';
+import { ErrorCode, FrameType, MAX_RESOURCE_BYTES, MAX_UPDATE_BYTES, RESOURCE_APP_UPDATE } from '../protocol/constants';
 import { advertisementTxt, encodeQrPayload, parseQrPayload, serverFromDiscovery } from '../protocol/discovery';
 import { FrameParser, ProtocolError, encodeJsonFrame } from '../protocol/frame';
 import { ClientPeer, ServerPeer, type ByteOutput, type ResourceBody } from '../protocol/peer';
@@ -247,7 +247,7 @@ describe('offline distribution protocol', () => {
     await pending;
     await server.approve('tablet-aluno');
     await decision;
-    await expect(client.requestAppUpdate()).rejects.toThrow(/versionCode|assinatura/i);
+    await expect(client.requestAppUpdate()).rejects.toThrow(/atualização/i);
 
     const sink = new MemorySink();
     const received = await client.download('story-1', sink);
@@ -554,6 +554,59 @@ describe('offline distribution protocol', () => {
     socket.destroy();
     await new Promise<void>(resolve => tcp.server.close(() => resolve()));
     expect(clientPeerBox.current).toBe(client);
+  });
+
+  it('keeps the story size limit and streams a larger application update', async () => {
+    let reads = 0;
+    let announced = 0;
+    const overStory = MAX_RESOURCE_BYTES + 1;
+    const bodyFor = (size: number): ResourceBody => ({
+      sizeBytes: size,
+      sha256: 'cd'.repeat(32),
+      read() {
+        reads += 1;
+        if (reads > 1) {
+          throw new Error('leitura interrompida de propósito');
+        }
+        return new Uint8Array(32);
+      },
+    });
+    const { server, client } = couple(
+      {
+        ...hooksFor(new Uint8Array([1, 2, 3]), 'ab'.repeat(32)),
+        openResource: (type, id) => {
+          if (id !== 'app-9' && id !== 'story-1') {
+            return null;
+          }
+          if (type === RESOURCE_APP_UPDATE) {
+            return bodyFor(announced);
+          }
+          return bodyFor(announced);
+        },
+      },
+      { deviceId: 'tablet-aluno', deviceName: 'Aluno', expectedFingerprint: FINGERPRINT },
+    );
+    await client.hello();
+    const pending = client.pair('AB23K7PQ');
+    const decision = client.waitDecision();
+    await pending;
+    await server.approve('tablet-aluno');
+    await decision;
+
+    announced = MAX_UPDATE_BYTES + 1;
+    reads = 0;
+    await expect(client.download('app-9', new MemorySink(), 0, undefined, RESOURCE_APP_UPDATE)).rejects.toThrow(/atualização excede/i);
+    expect(reads).toBe(0);
+
+    announced = overStory;
+    reads = 0;
+    await expect(client.download('story-1', new MemorySink(), 0, undefined, 'story')).rejects.toThrow(/história excede/i);
+    expect(reads).toBe(0);
+
+    announced = overStory;
+    reads = 0;
+    await expect(client.download('app-9', new MemorySink(), 0, undefined, RESOURCE_APP_UPDATE)).rejects.toThrow(/interrompida de propósito/i);
+    expect(reads).toBe(2);
   });
 });
 

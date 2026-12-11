@@ -42,6 +42,20 @@ export type ResumeMessage = {
   token: string;
 };
 
+export type AppUpdateManifest = {
+  applicationName: string;
+  applicationId: string;
+  versionCode: number;
+  versionName: string;
+  sizeBytes: number;
+  sha256: string;
+  signatureSha256: string;
+  minSdk: number;
+  abis: string[];
+  publishedAtEpochMs: number;
+  notes: string;
+};
+
 export type CatalogResource = {
   type: ResourceType;
   id: string;
@@ -54,6 +68,7 @@ export type CatalogResource = {
   syncStatus: string;
   published: boolean;
   durationMs: number;
+  update?: AppUpdateManifest;
 };
 
 export type CatalogMessage = {

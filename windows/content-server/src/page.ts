@@ -96,6 +96,17 @@ export function renderPage(token: string): string {
       <div id="trusted"></div>
       <button type="button" class="ghost" id="revoke-all">Exigir novo emparelhamento</button>
     </section>
+    <section aria-labelledby="updates-title">
+      <h2 id="updates-title">Atualizações da aplicação</h2>
+      <p class="lead">O APK fica separado das histórias. Só uma aplicação assinada e com o identificador certo pode ser oferecida aos tablets.</p>
+      <div class="row">
+        <button type="button" id="add-apk">Adicionar APK</button>
+      </div>
+      <table>
+        <thead><tr><th>Versão</th><th>Tamanho</th><th>SHA-256</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="updates"></tbody>
+      </table>
+    </section>
     <section aria-labelledby="transfers-title">
       <h2 id="transfers-title">Transferências</h2>
       <div id="transfers"></div>
@@ -172,6 +183,29 @@ export function renderPage(token: string): string {
         action.append(remove);
         row.append(title, size, status, action);
         stories.append(row);
+      });
+      const updates = document.querySelector('#updates');
+      updates.replaceChildren();
+      (state.updates || []).forEach(item => {
+        const row = document.createElement('tr');
+        const version = document.createElement('td');
+        version.textContent = item.included ? item.versionName + ' (' + item.versionCode + ')' : item.title;
+        const size = document.createElement('td');
+        size.textContent = sizeLabel(item.sizeBytes);
+        const hash = document.createElement('td');
+        hash.textContent = item.sha256 ? item.sha256.slice(0, 12) + '…' : '—';
+        const status = document.createElement('td');
+        status.className = 'status ' + (item.included ? 'pronta' : 'não');
+        status.textContent = item.message;
+        const action = document.createElement('td');
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'ghost';
+        remove.textContent = 'Retirar da lista';
+        remove.addEventListener('click', () => call('/api/updates/remove', { path: item.path }));
+        action.append(remove);
+        row.append(version, size, hash, status, action);
+        updates.append(row);
       });
       const pending = document.querySelector('#pending');
       pending.replaceChildren();
@@ -264,6 +298,7 @@ export function renderPage(token: string): string {
       render(await response.json());
     }
     document.querySelector('#add-files').addEventListener('click', () => call('/api/library/pick-files'));
+    document.querySelector('#add-apk').addEventListener('click', () => call('/api/updates/pick'));
     document.querySelector('#add-folder').addEventListener('click', () => call('/api/library/pick-folder'));
     document.querySelector('#start').addEventListener('click', () => call('/api/server/start'));
     document.querySelector('#stop').addEventListener('click', () => call('/api/server/stop'));
