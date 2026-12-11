@@ -32,6 +32,8 @@ export type ReadingContent = {
   title: string;
   text: string;
   audioRelativePath: string | null;
+  /** Optional story cover stored next to content.json. Omitted on older contents. */
+  coverRelativePath?: string | null;
   durationMs: number;
   words: WordTiming[];
   syncStatus: SyncStatus;
@@ -54,6 +56,50 @@ export function isReadyForStudent(item: ReadingContent): boolean {
   return reviewCount(item) === 0;
 }
 
+/** Fields the library screens need. Word timings stay out of this object. */
+export type ContentSummary = {
+  id: string;
+  title: string;
+  audioRelativePath: string | null;
+  coverRelativePath: string | null;
+  durationMs: number;
+  syncStatus: SyncStatus;
+  createdAtEpochMs: number;
+  updatedAtEpochMs: number;
+  availableToStudents?: boolean;
+  hasText: boolean;
+  reviewCount: number;
+};
+
+export function summaryIsReady(item: ContentSummary): boolean {
+  if (item.availableToStudents === false) {
+    return false;
+  }
+  if (!item.audioRelativePath || !item.hasText) {
+    return false;
+  }
+  if (item.syncStatus !== 'COMPLETED') {
+    return false;
+  }
+  return item.reviewCount === 0;
+}
+
+export function toContentSummary(content: ReadingContent): ContentSummary {
+  return {
+    id: content.id,
+    title: content.title,
+    audioRelativePath: content.audioRelativePath,
+    coverRelativePath: content.coverRelativePath ?? null,
+    durationMs: content.durationMs,
+    syncStatus: content.syncStatus,
+    createdAtEpochMs: content.createdAtEpochMs,
+    updatedAtEpochMs: content.updatedAtEpochMs,
+    ...(content.availableToStudents === undefined ? {} : { availableToStudents: content.availableToStudents }),
+    hasText: content.text.trim().length > 0,
+    reviewCount: reviewCount(content),
+  };
+}
+
 export type ContentPackage = {
   format: string;
   version: number;
@@ -61,6 +107,7 @@ export type ContentPackage = {
   title: string;
   text: string;
   audioFile: string | null;
+  coverFile?: string | null;
   durationMs: number;
   words: WordTiming[];
   syncStatus: SyncStatus;

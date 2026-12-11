@@ -11,6 +11,7 @@ class LsbNativePackage : ReactPackage {
             LsbFilesModule(reactContext),
             LsbAudioModule(reactContext),
             LsbSpeechModule(reactContext),
+            LsbDistributionModule(reactContext),
         )
 
     override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =

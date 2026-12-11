@@ -45,5 +45,5 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   fill: { flex: 1, alignItems: 'center' },
   scroll: { flexGrow: 1, alignItems: 'center', paddingBottom: 40 },
-  inner: { flexGrow: 1, alignSelf: 'center' },
+  inner: { flex: 1, minHeight: 0, alignSelf: 'center' },
 });

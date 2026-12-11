@@ -69,7 +69,7 @@ export function RecordingMeter({ recording, hasAudio = false, durationMs = 0 }: 
 
   return (
     <View
-      style={[styles.card, recording ? styles.cardLive : styles.cardIdle]}
+      style={[styles.card, recording ? styles.cardLive : styles.cardIdle, recording ? styles.cardCompact : null]}
       accessibilityLiveRegion="polite"
       accessibilityLabel={`${status}, ${clock}`}>
       <View style={styles.header}>
@@ -87,7 +87,7 @@ export function RecordingMeter({ recording, hasAudio = false, durationMs = 0 }: 
               style={[
                 styles.bar,
                 {
-                  height: 10 + value * 78,
+                  height: 4 + value * 22,
                   backgroundColor: colors.danger,
                   opacity: 0.45 + value * 0.55,
                 },
@@ -125,6 +125,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#FDECEC',
     borderColor: colors.danger,
   },
+  cardCompact: {
+    minHeight: 0,
+    paddingVertical: 8,
+    gap: 6,
+  },
   cardIdle: {
     backgroundColor: colors.surface,
     borderColor: colors.secondary,
@@ -160,7 +165,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   wave: {
-    height: 92,
+    height: 28,
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 2,

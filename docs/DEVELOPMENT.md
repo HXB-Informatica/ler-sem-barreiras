@@ -21,6 +21,8 @@ npx react-native run-android
 
 A release Android **não** declara `INTERNET`. Só a variante `debug` a inclui, para o Metro. Não publique um APK Kotlin 0.1.x com `versionName` 0.2.0.
 
+O Modo Professor pede a palavra-passe local `LerSemBarreiras` até ser alterada ou desactivada no próprio tablet. Ver [mobile/README.md](../mobile/README.md).
+
 A compilação da app móvel descarrega o EBranch-w2vBERT2-EP (grafo CTC int8 e pesos) para `mobile/android/app/ctc-model/` e copia-o para os assets. Esses ficheiros não entram no Git. Ver [OFFLINE_AI.md](OFFLINE_AI.md).
 
 As instruções Gradle da linha Kotlin abaixo aplicam-se ao Studio Windows e ao código de referência 0.1.x.

@@ -1,6 +1,6 @@
 import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import type { FileBackend } from '../storage/fileBackend';
-import type { RecognizedWord, Transcription } from '../core/models';
+import type { ContentSummary, RecognizedWord, SyncStatus, Transcription } from '../core/models';
 
 type LsbFilesNative = {
   writeText: (path: string, text: string) => Promise<void>;
@@ -11,9 +11,26 @@ type LsbFilesNative = {
   deletePath: (path: string) => Promise<void>;
   list: (path: string) => Promise<string[]>;
   pickFile: (mime: string) => Promise<string | null>;
+  capturePhoto?: () => Promise<string | null>;
   unzipWhitelisted: (base64: string) => Promise<Record<string, string>>;
   zipFiles: (files: Record<string, string>) => Promise<string>;
   absolutePath: (path: string) => Promise<string>;
+  absolutePaths?: (paths: string[]) => Promise<string[]>;
+  summarizeLibrary?: () => Promise<NativeSummary[]>;
+};
+
+type NativeSummary = {
+  id: string;
+  title?: string;
+  audioRelativePath?: string | null;
+  coverRelativePath?: string | null;
+  durationMs?: number;
+  syncStatus?: SyncStatus;
+  createdAtEpochMs?: number;
+  updatedAtEpochMs?: number;
+  availableToStudents?: boolean | null;
+  hasText?: boolean;
+  reviewCount?: number;
 };
 
 type LsbAudioNative = {
@@ -75,8 +92,24 @@ export async function pickFile(mime: string): Promise<string | null> {
   return requireFiles().pickFile(mime);
 }
 
+export async function capturePhoto(): Promise<string | null> {
+  const native = requireFiles();
+  if (!native.capturePhoto) {
+    throw new Error('A câmara não está disponível neste APK.');
+  }
+  return native.capturePhoto();
+}
+
 export async function unzipWhitelisted(base64: string): Promise<Record<string, string>> {
   return requireFiles().unzipWhitelisted(base64);
+}
+
+export async function unzipWhitelistedFile(path: string): Promise<Record<string, string>> {
+  const native = requireFiles() as LsbFilesNative & { unzipWhitelistedFile?: (path: string) => Promise<Record<string, string>> };
+  if (!native.unzipWhitelistedFile) {
+    throw new Error('A validação do pacote recebido não está disponível neste APK.');
+  }
+  return native.unzipWhitelistedFile(path);
 }
 
 export async function zipFiles(files: Record<string, string>): Promise<string> {
@@ -87,6 +120,38 @@ export async function absolutePath(path: string): Promise<string> {
   return requireFiles().absolutePath(path);
 }
 
+export async function absolutePaths(paths: string[]): Promise<string[]> {
+  if (paths.length === 0) {
+    return [];
+  }
+  const native = requireFiles();
+  if (native.absolutePaths) {
+    return native.absolutePaths(paths);
+  }
+  return Promise.all(paths.map(path => native.absolutePath(path)));
+}
+
+export async function summarizeLibrary(): Promise<ContentSummary[]> {
+  const native = requireFiles();
+  if (!native.summarizeLibrary) {
+    throw new Error('O resumo da biblioteca não está disponível neste APK.');
+  }
+  const rows = await native.summarizeLibrary();
+  return rows.map(row => ({
+    id: row.id,
+    title: row.title ?? '',
+    audioRelativePath: row.audioRelativePath ?? null,
+    coverRelativePath: row.coverRelativePath ?? null,
+    durationMs: Number(row.durationMs) || 0,
+    syncStatus: row.syncStatus ?? 'NONE',
+    createdAtEpochMs: Number(row.createdAtEpochMs) || 0,
+    updatedAtEpochMs: Number(row.updatedAtEpochMs) || 0,
+    ...(row.availableToStudents == null ? {} : { availableToStudents: Boolean(row.availableToStudents) }),
+    hasText: Boolean(row.hasText),
+    reviewCount: Number(row.reviewCount) || 0,
+  }));
+}
+
 export async function requestMicrophone(): Promise<boolean> {
   if (Platform.OS !== 'android') {
     return false;
@@ -94,6 +159,19 @@ export async function requestMicrophone(): Promise<boolean> {
   const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, {
     title: 'Microfone',
     message: 'O Modo Professor precisa do microfone para gravar a narração neste tablet.',
+    buttonPositive: 'Permitir',
+    buttonNegative: 'Não permitir',
+  });
+  return result === PermissionsAndroid.RESULTS.GRANTED;
+}
+
+export async function requestCamera(): Promise<boolean> {
+  if (Platform.OS !== 'android') {
+    return false;
+  }
+  const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA, {
+    title: 'Câmara',
+    message: 'O Modo Professor precisa da câmara para fotografar a capa do livro neste tablet.',
     buttonPositive: 'Permitir',
     buttonNegative: 'Não permitir',
   });

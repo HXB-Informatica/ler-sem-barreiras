@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   AppState,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,7 +24,10 @@ import {
 import {
   absolutePath,
   audioBridge,
+  nativeModulesPresent,
   pickFile,
+  capturePhoto,
+  requestCamera,
   requestMicrophone,
   transcribeLocal,
 } from '../native/bridge';
@@ -32,12 +36,26 @@ import { randomUuid } from '../core/uuid';
 import { ensure } from '../core/wordIdentity';
 import { colors, radii } from '../theme';
 import { AppHeader } from '../ui/AppHeader';
+import {
+  AgainGlyph,
+  CameraGlyph,
+  ForwardGlyph,
+  GalleryGlyph,
+  ImportGlyph,
+  MicGlyph,
+  RecordGlyph,
+  PauseGlyph,
+  PlayGlyph,
+  StopGlyph,
+} from '../ui/ActionGlyph';
 import { Button } from '../ui/Button';
 import { useLayout } from '../ui/layout';
+import { NarrationPrompt } from '../ui/NarrationPrompt';
 import { RecordingMeter } from '../ui/RecordingMeter';
 import { ScreenShell } from '../ui/ScreenShell';
 import { wavDurationMs } from '../core/wavProbe';
 import { bytesFromBase64 } from '../core/sha256';
+import { assertCoverImage, coverDataUri } from '../core/imageProbe';
 
 type Props = {
   repository: ContentRepository;
@@ -49,6 +67,7 @@ type Step = 1 | 2 | 3 | 4;
 
 export function TeacherEditScreen({ repository, contentId, onBack }: Props) {
   const layout = useLayout();
+  const [contentWidth, setContentWidth] = useState(0);
   const [id] = useState(contentId ?? randomUuid());
   const [step, setStep] = useState<Step>(1);
   const [title, setTitle] = useState('');
@@ -63,6 +82,9 @@ export function TeacherEditScreen({ repository, contentId, onBack }: Props) {
   const [createdAt, setCreatedAt] = useState(Date.now());
   const [playing, setPlaying] = useState(false);
   const [availableToStudents, setAvailableToStudents] = useState<boolean | undefined>(undefined);
+  const [coverUri, setCoverUri] = useState<string | null>(null);
+  const [hasCover, setHasCover] = useState(false);
+  const [coverRelativePath, setCoverRelativePath] = useState<string | null | undefined>(undefined);
   const [loaded, setLoaded] = useState(!contentId);
   const snapshot = useRef('');
   const busy = useRef(false);
@@ -72,6 +94,7 @@ export function TeacherEditScreen({ repository, contentId, onBack }: Props) {
       title,
       text,
       hasAudio,
+      hasCover,
       durationMs,
       availableToStudents,
       words: words.map(word => [word.startMs, word.endMs, word.manuallyAdjusted]),
@@ -83,6 +106,7 @@ export function TeacherEditScreen({ repository, contentId, onBack }: Props) {
         title: '',
         text: '',
         hasAudio: false,
+        hasCover: false,
         durationMs: 0,
         availableToStudents: undefined,
         words: [],
@@ -100,11 +124,27 @@ export function TeacherEditScreen({ repository, contentId, onBack }: Props) {
     setDurationMs(existing.durationMs);
     setCreatedAt(existing.createdAtEpochMs);
     setHasAudio(Boolean(existing.audioRelativePath));
+    setHasCover(Boolean(existing.coverRelativePath));
+    setCoverRelativePath(existing.coverRelativePath);
     setAvailableToStudents(existing.availableToStudents);
+    if (existing.coverRelativePath && nativeModulesPresent) {
+      try {
+        setCoverUri(`file://${await absolutePath(existing.coverRelativePath)}`);
+      } catch {
+        const encoded = await repository.readCoverBase64(existing.id);
+        setCoverUri(encoded ? coverDataUri('jpeg', encoded) : null);
+      }
+    } else if (existing.coverRelativePath) {
+      const encoded = await repository.readCoverBase64(existing.id);
+      setCoverUri(encoded ? coverDataUri('jpeg', encoded) : null);
+    } else {
+      setCoverUri(null);
+    }
     snapshot.current = JSON.stringify({
       title: existing.title,
       text: existing.text,
       hasAudio: Boolean(existing.audioRelativePath),
+      hasCover: Boolean(existing.coverRelativePath),
       durationMs: existing.durationMs,
       availableToStudents: existing.availableToStudents,
       words: existing.words.map(word => [word.startMs, word.endMs, word.manuallyAdjusted]),
@@ -151,6 +191,7 @@ export function TeacherEditScreen({ repository, contentId, onBack }: Props) {
     title: title.trim() || 'Sem título',
     text,
     audioRelativePath: hasAudio ? `contents/${id}/audio.wav` : null,
+    coverRelativePath,
     durationMs,
     words: ensure(text, words),
     syncStatus:
@@ -188,14 +229,21 @@ export function TeacherEditScreen({ repository, contentId, onBack }: Props) {
     return () => sub.remove();
   }, [repository]);
 
-  const persist = async (overrides: Partial<ReadingContent> = {}, audioBase64?: string | null) => {
-    const stored = await repository.save(current(overrides), audioBase64);
+  const persist = async (
+    overrides: Partial<ReadingContent> = {},
+    audioBase64?: string | null,
+    coverBase64?: string | null,
+  ) => {
+    const stored = await repository.save(current(overrides), audioBase64, coverBase64);
     setHasAudio(Boolean(stored.audioRelativePath));
+    setHasCover(Boolean(stored.coverRelativePath));
+    setCoverRelativePath(stored.coverRelativePath ?? null);
     setAvailableToStudents(stored.availableToStudents);
     snapshot.current = JSON.stringify({
       title: stored.title,
       text: stored.text,
       hasAudio: Boolean(stored.audioRelativePath),
+      hasCover: Boolean(stored.coverRelativePath),
       durationMs: stored.durationMs,
       availableToStudents: stored.availableToStudents,
       words: stored.words.map(word => [word.startMs, word.endMs, word.manuallyAdjusted]),
@@ -262,6 +310,56 @@ export function TeacherEditScreen({ repository, contentId, onBack }: Props) {
       setError(messageOf(err));
     } finally {
       busy.current = false;
+    }
+  };
+
+  const applyCover = async (picked: string, savedMessage: string) => {
+    const kind = assertCoverImage(bytesFromBase64(picked));
+    await persist({}, null, picked);
+    setCoverUri(coverDataUri(kind, picked));
+    setHasCover(true);
+    setMessage(savedMessage);
+    setError(null);
+  };
+
+  const pickCover = async () => {
+    try {
+      const picked = await pickFile('image/*');
+      if (!picked) {
+        return;
+      }
+      await applyCover(picked, 'Capa guardada.');
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  };
+
+  const photographCover = async () => {
+    try {
+      const granted = await requestCamera();
+      if (!granted) {
+        setError('É necessária permissão de câmara para fotografar a capa.');
+        return;
+      }
+      const picked = await capturePhoto();
+      if (!picked) {
+        return;
+      }
+      await applyCover(picked, 'Fotografia da capa guardada.');
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  };
+
+  const removeCover = async () => {
+    try {
+      await persist({ coverRelativePath: null });
+      setCoverUri(null);
+      setHasCover(false);
+      setCoverRelativePath(null);
+      setMessage('Capa retirada.');
+    } catch (err) {
+      setError(messageOf(err));
     }
   };
 
@@ -375,59 +473,109 @@ export function TeacherEditScreen({ repository, contentId, onBack }: Props) {
     <ScreenShell>
       <AppHeader title="Preparar conteúdo" onBack={requestBack} />
       <StepTabs step={step} onChange={setStep} disabled={syncing || recording} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+      <ScrollView
+        style={styles.pageScroll}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.body}
+        onLayout={event => {
+          const next = Math.floor(event.nativeEvent.layout.width);
+          setContentWidth(current => (current === next ? current : next));
+        }}>
         {step === 1 ? (
           <View style={styles.block}>
             <Text style={styles.label}>Título</Text>
             <TextInput value={title} onChangeText={setTitle} style={styles.input} accessibilityLabel="Título" />
             <Text style={styles.label}>Texto para os alunos</Text>
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              style={[styles.input, styles.multiline]}
-              multiline
-              accessibilityLabel="Texto para os alunos"
-            />
-            <Button label="Continuar para a narração" onPress={() => setStep(2)} disabled={!text.trim()} />
+            <ScrollView
+              style={styles.textScroll}
+              nestedScrollEnabled
+              persistentScrollbar
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator>
+              <TextInput
+                value={text}
+                onChangeText={setText}
+                style={[styles.input, styles.multiline]}
+                multiline
+                scrollEnabled={false}
+                accessibilityLabel="Texto para os alunos"
+              />
+            </ScrollView>
+            <Text style={styles.label}>Capa da história</Text>
+            <Text style={styles.hint}>
+              Opcional. Fotografe o livro neste tablet ou escolha uma imagem já guardada. Os alunos vêem a capa ao
+              lado do título.
+            </Text>
+            <View style={[styles.coverPreview, coverUri ? null : styles.coverPreviewDefault]}>
+              <Image
+                source={coverUri ? { uri: coverUri } : require('../assets/lsb_brand.png')}
+                style={styles.coverImage}
+                accessibilityLabel={
+                  coverUri ? 'Capa da história' : 'Capa por defeito, logótipo do Ler sem Barreiras'
+                }
+                resizeMode={coverUri ? 'cover' : 'contain'}
+              />
+            </View>
+            {!coverUri ? (
+              <Text style={styles.hint}>Sem capa escolhida: os alunos vêem o logótipo.</Text>
+            ) : null}
+            <View style={styles.coverActions}>
+              <View style={styles.coverAction}>
+                <Button
+                  label="Fotografar o livro"
+                  onPress={photographCover}
+                  variant="secondary"
+                  stacked
+                  icon={<CameraGlyph />}
+                  accessibilityLabel="Fotografar a capa do livro com a câmara deste tablet"
+                />
+              </View>
+              <View style={styles.coverAction}>
+                <Button
+                  label={hasCover ? 'Escolher outra' : 'Escolher imagem'}
+                  onPress={pickCover}
+                  variant="ghost"
+                  stacked
+                  icon={<GalleryGlyph />}
+                  accessibilityLabel={
+                    hasCover ? 'Escolher outra imagem para a capa' : 'Escolher uma imagem para a capa'
+                  }
+                />
+              </View>
+            </View>
+            {hasCover ? (
+              <Button
+                label="Retirar capa"
+                onPress={removeCover}
+                variant="ghost"
+                accessibilityLabel="Retirar a capa da história"
+              />
+            ) : null}
+            <StepActions onSave={saveDraft} onNext={() => setStep(2)} nextDisabled={!text.trim()} />
           </View>
         ) : null}
         {step === 2 ? (
-          <View style={layout.isTablet && layout.isLandscape ? styles.split : styles.block}>
-            <View style={styles.flex}>
-              <RecordingMeter recording={recording} hasAudio={hasAudio} durationMs={durationMs} />
-            </View>
-            <View style={styles.flex}>
-              <Button
-                label={recording ? 'Parar gravação' : 'Gravar'}
-                onPress={toggleRecord}
-                variant={recording ? 'danger' : 'primary'}
-                accessibilityLabel={recording ? 'Parar gravação' : 'Começar a gravar a narração'}
+          <View style={styles.block}>
+            <NarrationStep
+              layout={layout}
+              width={contentWidth}
+              recording={recording}
+              hasAudio={hasAudio}
+              playing={playing}
+              durationMs={durationMs}
+              text={text}
+              onToggleRecord={toggleRecord}
+              onImportAudio={importAudio}
+              onTogglePlayback={togglePlayback}
+              onRestartPlayback={restartPlayback}
+            />
+            {recording ? null : (
+              <StepActions
+                onSave={saveDraft}
+                onNext={() => setStep(3)}
+                nextDisabled={!hasAudio}
               />
-              <View style={styles.gap} />
-              <Button label="Importar áudio" onPress={importAudio} disabled={recording} variant="secondary" />
-              {hasAudio ? (
-                <>
-                  <View style={styles.gap} />
-                  <Button
-                    label={playing ? 'Parar' : 'Reproduzir'}
-                    onPress={togglePlayback}
-                    variant="secondary"
-                  />
-                  <View style={styles.gap} />
-                  <Button label="Ouvir novamente" onPress={restartPlayback} variant="secondary" />
-                  <View style={styles.gap} />
-                  <Button
-                    label="Regravar"
-                    onPress={toggleRecord}
-                    variant="ghost"
-                    disabled={recording}
-                    accessibilityLabel="Substituir a narração com uma gravação nova"
-                  />
-                </>
-              ) : null}
-              <View style={styles.gap} />
-              <Button label="Continuar" onPress={() => setStep(3)} disabled={!hasAudio || recording} />
-            </View>
+            )}
           </View>
         ) : null}
         {step === 3 ? (
@@ -477,10 +625,11 @@ export function TeacherEditScreen({ repository, contentId, onBack }: Props) {
                 <Button label={playing ? 'Pausar narração' : 'Ouvir narração'} onPress={togglePlayback} variant="secondary" />
               </View>
             ) : null}
-            <Button
-              label="Continuar para guardar"
-              onPress={() => setStep(4)}
-              disabled={syncing || words.length === 0}
+            <StepActions
+              onSave={saveDraft}
+              onNext={() => setStep(4)}
+              nextDisabled={syncing || words.length === 0}
+              busy={syncing}
             />
           </View>
         ) : null}
@@ -495,8 +644,7 @@ export function TeacherEditScreen({ repository, contentId, onBack }: Props) {
                 ? 'Estado: visível no Modo Aluno'
                 : 'Estado: rascunho'}
             </Text>
-            <Button label="Guardar rascunho" onPress={saveDraft} variant="secondary" />
-            <View style={styles.gap} />
+            <StepActions onSave={saveDraft} />
             <Button
               label="Disponibilizar para leitura"
               onPress={publish}
@@ -568,6 +716,132 @@ function WordTimeRow({
   );
 }
 
+function NarrationStep({
+  layout,
+  width,
+  recording,
+  hasAudio,
+  playing,
+  durationMs,
+  text,
+  onToggleRecord,
+  onImportAudio,
+  onTogglePlayback,
+  onRestartPlayback,
+}: {
+  layout: ReturnType<typeof useLayout>;
+  width: number;
+  recording: boolean;
+  hasAudio: boolean;
+  playing: boolean;
+  durationMs: number;
+  text: string;
+  onToggleRecord: () => void;
+  onImportAudio: () => void;
+  onTogglePlayback: () => void;
+  onRestartPlayback: () => void;
+}) {
+  const contentWidth = width > 0 ? width : Math.min(layout.width, layout.maxContent);
+  const sideBySide = !recording && layout.isTablet && layout.isLandscape && contentWidth >= 760;
+  const actionWidth = sideBySide ? 300 : contentWidth;
+  const storyWidth = sideBySide ? contentWidth - actionWidth - 16 : contentWidth;
+  return (
+    <View style={[sideBySide ? styles.split : styles.block, { width: contentWidth }]}>
+      <View style={[styles.story, { width: storyWidth, flexGrow: 0, flexShrink: 0 }]}>
+        {recording ? (
+          <Button
+            label="Parar gravação"
+            onPress={onToggleRecord}
+            variant="danger"
+            block
+            icon={<StopGlyph />}
+            accessibilityLabel="Parar gravação"
+          />
+        ) : null}
+        <RecordingMeter recording={recording} hasAudio={hasAudio} durationMs={durationMs} />
+        <NarrationPrompt text={text} recording={recording} expanded={recording} />
+      </View>
+      {recording ? null : (
+        <View style={[styles.actions, { width: actionWidth, flexGrow: 0, flexShrink: 0 }]}>
+          <Button
+            label="Gravar"
+            onPress={onToggleRecord}
+            block
+            icon={<RecordGlyph />}
+            accessibilityLabel="Começar a gravar a narração"
+          />
+          <Button label="Importar áudio" onPress={onImportAudio} variant="secondary" block icon={<ImportGlyph />} />
+          {hasAudio ? (
+            <>
+              <Button
+                label={playing ? 'Parar' : 'Reproduzir'}
+                onPress={onTogglePlayback}
+                variant="secondary"
+                block
+                icon={playing ? <PauseGlyph /> : <PlayGlyph />}
+              />
+              <Button
+                label="Ouvir novamente"
+                onPress={onRestartPlayback}
+                variant="secondary"
+                block
+                icon={<AgainGlyph />}
+              />
+              <Button
+                label="Regravar"
+                onPress={onToggleRecord}
+                variant="ghost"
+                block
+                icon={<MicGlyph color={colors.primaryDeep} />}
+                accessibilityLabel="Substituir a narração com uma gravação nova"
+              />
+            </>
+          ) : null}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function StepActions({
+  onSave,
+  onNext,
+  nextDisabled,
+  busy,
+}: {
+  onSave: () => void;
+  onNext?: () => void;
+  nextDisabled?: boolean;
+  busy?: boolean;
+}) {
+  return (
+    <View style={styles.stepActions}>
+      <View style={styles.stepAction}>
+        <Button
+          label="Guardar rascunho"
+          onPress={onSave}
+          variant="secondary"
+          block
+          disabled={busy}
+          accessibilityLabel="Guardar rascunho neste tablet"
+        />
+      </View>
+      {onNext ? (
+        <View style={styles.stepAction}>
+          <Button
+            label="Seguinte"
+            onPress={onNext}
+            block
+            disabled={busy || nextDisabled}
+            icon={<ForwardGlyph />}
+            accessibilityLabel="Seguinte passo"
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function StepTabs({
   step,
   onChange,
@@ -578,7 +852,7 @@ function StepTabs({
   disabled?: boolean;
 }) {
   const items: { id: Step; label: string }[] = [
-    { id: 1, label: 'Texto' },
+    { id: 1, label: 'Texto e capa' },
     { id: 2, label: 'Narração' },
     { id: 3, label: 'Sincronizar' },
     { id: 4, label: 'Guardar' },
@@ -622,10 +896,14 @@ function messageOf(error: unknown): string {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingBottom: 40, gap: 12 },
+  pageScroll: { flex: 1 },
+  body: { paddingBottom: 40, gap: 12, width: '100%' },
   block: { gap: 12 },
-  split: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
-  flex: { flex: 1, gap: 10, minWidth: 0 },
+  stepActions: { flexDirection: 'row', gap: 10, alignItems: 'stretch' },
+  stepAction: { flex: 1, minWidth: 0 },
+  split: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  story: { gap: 10, overflow: 'hidden' },
+  actions: { gap: 10 },
   label: { color: colors.muted, fontWeight: '700' },
   input: {
     backgroundColor: colors.surface,
@@ -635,7 +913,30 @@ const styles = StyleSheet.create({
     color: colors.text,
     minHeight: 48,
   },
-  multiline: { minHeight: 180, textAlignVertical: 'top' },
+  textScroll: { height: 240, borderRadius: radii.sm, backgroundColor: colors.surface },
+  multiline: { minHeight: 240, textAlignVertical: 'top' },
+  coverPreview: {
+    width: 160,
+    height: 160,
+    borderRadius: radii.md,
+    backgroundColor: colors.secondary,
+    alignSelf: 'flex-start',
+    overflow: 'hidden',
+  },
+  coverPreviewDefault: {
+    backgroundColor: colors.primary,
+    padding: 16,
+  },
+  coverImage: { width: '100%', height: '100%' },
+  coverActions: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'stretch',
+  },
+  coverAction: {
+    flex: 1,
+    minWidth: 0,
+  },
   section: { fontSize: 20, fontWeight: '700', color: colors.text },
   hint: { fontSize: 16, lineHeight: 24, color: colors.muted },
   meta: { fontSize: 16, fontWeight: '700', color: colors.text },
