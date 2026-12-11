@@ -30,7 +30,7 @@ import {
 import { fingerprintsMatch, newSessionToken, pairingCodeValid, tokenMatches } from './pairing';
 
 export type ByteOutput = {
-  write(bytes: Uint8Array): void;
+  write(bytes: Uint8Array): void | Promise<void>;
   close(): void;
 };
 
@@ -366,7 +366,7 @@ export class ServerPeer {
         if (slice.length === 0 || slice.length > chunkSize) {
           throw new ProtocolError(ErrorCode.PROTOCOL, 'A leitura da história devolveu um bloco inválido.');
         }
-        this.output.write(encodeFrame(FrameType.CHUNK, encodeChunk(request.transferId, cursor, slice)));
+        await this.output.write(encodeFrame(FrameType.CHUNK, encodeChunk(request.transferId, cursor, slice)));
         cursor += slice.length;
         this.hooks.onProgress?.({
           transferId: request.transferId,

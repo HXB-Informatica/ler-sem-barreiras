@@ -1,0 +1,25 @@
+{
+  "name": "ler-sem-barreiras-servidor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Servidor local de histórias .lsb para o Ler sem Barreiras. Não precisa de internet.",
+  "license": "GPL-3.0-only",
+  "type": "commonjs",
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --platform=node --target=node22 --tsconfig=tsconfig.json --outfile=dist/server.cjs",
+    "start": "node dist/server.cjs",
+    "test": "esbuild test/integration.test.ts --bundle --platform=node --target=node22 --tsconfig=tsconfig.json --outfile=dist/integration.test.cjs && node --test dist/integration.test.cjs",
+    "package": "node scripts/package-windows.js"
+  },
+  "dependencies": {
+    "multicast-dns": "^7.2.5",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/multicast-dns": "^7.2.4",
+    "@types/node": "^22.15.0",
+    "@types/qrcode": "^1.5.5",
+    "esbuild": "^0.25.0",
+    "postject": "^1.0.0-alpha.6"
+  }
+}

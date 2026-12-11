@@ -2,13 +2,7 @@
 
 ## Servidor Windows
 
-O protocolo LSBDP/1 está fechado em [PROTOCOL.md](PROTOCOL.md). Um servidor Windows pode:
-
-1. gerar um certificado e anunciá-lo por mDNS ou mostrar endereço, porta, código e identidade;
-2. falar as mesmas tramas sobre TLS;
-3. servir ficheiros `.lsb` produzidos pelo Studio, sem passar pelo React Native.
-
-Os ecrãs Android não fazem parte do protocolo. A camada de transferência em `mobile/src/distribution/protocol/` é a referência testada.
+A primeira versão está em `windows/content-server` e em [WINDOWS_SERVER.md](WINDOWS_SERVER.md). Fala LSBDP/1 com o código TypeScript já usado pelos tablets. No HOTWAV TAB R9 Plus, na mesma LAN, a ligação manual, a autorização, o catálogo e o envio completo de uma história de teste foram observados. A aplicação Android recusou a importação porque o SHA-256 do ficheiro gravado no tablet não coincidiu com a soma já validada na memória. A história não entrou na biblioteca e não foi lida. A descoberta mDNS a partir do tablet ainda não foi observada. Não cria hotspot no Windows e não distribui APKs.
 
 ## APK
 

@@ -10,7 +10,11 @@ Ligações TLS locais, anúncio NSD (`_lsb._tcp.`) e, quando o hardware deixa, u
 
 **Transferência** (`mobile/src/distribution/protocol/`)
 
-Protocolo LSBDP/1, independente do React Native. As mensagens são tramas com cabeçalho fixo. O ficheiro segue em blocos de 48 KiB, com SHA-256 incremental. Um futuro servidor Windows implementa as mesmas tramas; não precisa dos ecrãs Android.
+Protocolo LSBDP/1, independente do React Native. As mensagens são tramas com cabeçalho fixo. O ficheiro segue em blocos de 48 KiB, com SHA-256 incremental. O servidor Windows em `windows/content-server` usa esta mesma camada sobre TLS do Node.js. Não tem uma segunda implementação do protocolo.
+
+**Servidor Windows** (`windows/content-server`)
+
+Aplicação local que lista ficheiros `.lsb` sem os copiar, anuncia `_lsb._tcp.` e só envia depois de o professor autorizar. A janela de controlo fica em `127.0.0.1`. O servidor existe apenas enquanto a aplicação está aberta e o professor o activou. A identidade do computador persiste; as tramas e o certificado anunciado são os do LSBDP/1. Ver [WINDOWS_SERVER.md](WINDOWS_SERVER.md).
 
 **Conteúdos** (`mobile/src/distribution/content/` e `ContentRepository`)
 
