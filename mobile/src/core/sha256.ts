@@ -199,20 +199,90 @@ export class StreamingSha256 {
   }
 }
 
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const BASE64_DECODE = new Int16Array(128).fill(-1);
+for (let index = 0; index < BASE64_ALPHABET.length; index += 1) {
+  BASE64_DECODE[BASE64_ALPHABET.charCodeAt(index)] = index;
+}
+
+function base64Value(text: string, index: number): number {
+  const code = text.charCodeAt(index);
+  const decoded = code < 128 ? BASE64_DECODE[code] : -1;
+  if (decoded < 0) {
+    throw new Error('O bloco codificado contém um carácter inválido.');
+  }
+  return decoded;
+}
+
+/** Binary codec indexed by byte value, so a block of zeros is preserved exactly. */
 export function bytesFromBase64(base64: string): Uint8Array {
-  const binary = globalThis.atob(base64);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    out[i] = binary.charCodeAt(i);
+  const clean = base64.replace(/[\r\n\t ]/g, '');
+  if (clean.length === 0) {
+    return new Uint8Array();
+  }
+  if (clean.length % 4 !== 0) {
+    throw new Error('O bloco codificado está incompleto.');
+  }
+  let padding = 0;
+  if (clean.endsWith('==')) {
+    padding = 2;
+  } else if (clean.endsWith('=')) {
+    padding = 1;
+  }
+  const out = new Uint8Array((clean.length / 4) * 3 - padding);
+  let written = 0;
+  for (let index = 0; index < clean.length; index += 4) {
+    const a = base64Value(clean, index);
+    const b = base64Value(clean, index + 1);
+    const c = clean[index + 2] === '=' ? 0 : base64Value(clean, index + 2);
+    const d = clean[index + 3] === '=' ? 0 : base64Value(clean, index + 3);
+    const value = (a << 18) | (b << 12) | (c << 6) | d;
+    out[written] = (value >>> 16) & 255;
+    written += 1;
+    if (written < out.length) {
+      out[written] = (value >>> 8) & 255;
+      written += 1;
+    }
+    if (written < out.length) {
+      out[written] = value & 255;
+      written += 1;
+    }
   }
   return out;
 }
 
+/** Binary codec indexed by byte value, so a block of zeros is preserved exactly. */
 export function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  const parts: string[] = [];
+  let part = '';
+  const length = bytes.length;
+  const full = length - (length % 3);
+  for (let index = 0; index < full; index += 3) {
+    const value = (bytes[index] << 16) | (bytes[index + 1] << 8) | bytes[index + 2];
+    part +=
+      BASE64_ALPHABET[(value >>> 18) & 63] +
+      BASE64_ALPHABET[(value >>> 12) & 63] +
+      BASE64_ALPHABET[(value >>> 6) & 63] +
+      BASE64_ALPHABET[value & 63];
+    if (part.length >= 1024) {
+      parts.push(part);
+      part = '';
+    }
   }
-  return globalThis.btoa(binary);
+  const rest = length - full;
+  if (rest === 1) {
+    const value = bytes[full] << 16;
+    part += BASE64_ALPHABET[(value >>> 18) & 63] + BASE64_ALPHABET[(value >>> 12) & 63] + '==';
+  } else if (rest === 2) {
+    const value = (bytes[full] << 16) | (bytes[full + 1] << 8);
+    part +=
+      BASE64_ALPHABET[(value >>> 18) & 63] +
+      BASE64_ALPHABET[(value >>> 12) & 63] +
+      BASE64_ALPHABET[(value >>> 6) & 63] +
+      '=';
+  }
+  if (part.length > 0) {
+    parts.push(part);
+  }
+  return parts.join('');
 }

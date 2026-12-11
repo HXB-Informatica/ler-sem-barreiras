@@ -1,5 +1,6 @@
 import { NativeEventEmitter, NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { bytesFromBase64, bytesToBase64 } from '../core/sha256';
+import { writeVerifiedChunk } from './packageFile';
 import type { ByteOutput } from './protocol/peer';
 
 type NativeDistribution = {
@@ -23,6 +24,8 @@ type NativeDistribution = {
   scanQr: () => Promise<string | null>;
   readChunk: (path: string, offset: number, length: number) => Promise<string>;
   writeChunk: (path: string, offset: number, data: string) => Promise<void>;
+  truncate: (path: string, length: number) => Promise<void>;
+  syncFile: (path: string) => Promise<void>;
   fileSize: (path: string) => Promise<number>;
   sha256File: (path: string) => Promise<string>;
   deleteRelative: (path: string) => Promise<void>;
@@ -108,7 +111,18 @@ export async function readPackageChunk(path: string, offset: number, length: num
 }
 
 export async function writePackageChunk(path: string, offset: number, data: Uint8Array): Promise<void> {
-  await requireDistribution().writeChunk(path, offset, bytesToBase64(data));
+  const link = requireDistribution();
+  await writeVerifiedChunk(
+    {
+      writeAt: (at, bytes) => link.writeChunk(path, at, bytesToBase64(bytes)),
+      readAt: (at, length) => readPackageChunk(path, at, length),
+      size: async () => Number(await link.fileSize(path)),
+      truncate: length => link.truncate(path, length),
+      sync: () => link.syncFile(path),
+    },
+    offset,
+    data,
+  );
 }
 
 export async function writePackage(path: string, bytes: Uint8Array): Promise<void> {
