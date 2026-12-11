@@ -427,6 +427,99 @@ describe('offline distribution protocol', () => {
     expect((await repository.list()).map(item => item.id).sort()).toEqual(['story-1', 'story-keep']);
   });
 
+  it('transfers two stories in sequence and refuses a second transfer on the same link', async () => {
+    const first = story('story-1', 'Olá um dois três', 'Saudação', 70);
+    const secondStory = story('story-2', 'Quatro cinco seis', 'Números', 80);
+    const packedA = zipStore(buildLsbFiles(first.content, first.audio, 'android'));
+    const packedB = zipStore(buildLsbFiles(secondStory.content, secondStory.audio, 'android'));
+    const digestA = sha256Bytes(packedA);
+    const digestB = sha256Bytes(packedB);
+    let releaseRead: () => void = () => undefined;
+    let reads = 0;
+    const blocked = new Promise<void>(resolve => {
+      releaseRead = resolve;
+    });
+    const bodies = new Map<string, Uint8Array>([
+      ['story-1', packedA],
+      ['story-2', packedB],
+    ]);
+    const digests = new Map<string, string>([
+      ['story-1', digestA],
+      ['story-2', digestB],
+    ]);
+    const { server, client } = couple(
+      {
+        ...hooksFor(packedA, digestA),
+        catalog: () =>
+          ['story-1', 'story-2'].map(id => ({
+            type: 'story' as const,
+            id,
+            title: id,
+            version: 1,
+            createdAtEpochMs: 70,
+            updatedAtEpochMs: 70,
+            sizeBytes: bodies.get(id)?.length ?? 0,
+            sha256: digests.get(id) ?? '',
+            syncStatus: 'COMPLETED',
+            published: true,
+            durationMs: 1000,
+          })),
+        openResource: (_type, id) => {
+          const bytes = bodies.get(id);
+          const digest = digests.get(id);
+          if (!bytes || !digest) {
+            return null;
+          }
+          return {
+            sizeBytes: bytes.length,
+            sha256: digest,
+            read(offset, length) {
+              reads += 1;
+              const slice = bytes.subarray(offset, offset + length);
+              if (id === 'story-1' && reads === 1) {
+                return blocked.then(() => slice);
+              }
+              return slice;
+            },
+          };
+        },
+      },
+      { deviceId: 'tablet-aluno', deviceName: 'Aluno', expectedFingerprint: FINGERPRINT },
+    );
+    await client.hello();
+    const pending = client.pair('AB23K7PQ');
+    const decision = client.waitDecision();
+    await pending;
+    await server.approve('tablet-aluno');
+    await decision;
+    const catalog = await client.catalog();
+    expect(catalog.map(item => item.id).sort()).toEqual(['story-1', 'story-2']);
+
+    const firstSink = new MemorySink();
+    const downloading = client.download('story-1', firstSink);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    const overlap = new MemorySink();
+    await expect(client.download('story-2', overlap)).rejects.toThrow(/curso/i);
+    expect(server.activeTransferId()).toBeTruthy();
+    releaseRead();
+    const firstDone = await downloading;
+    expect(firstDone.sha256).toBe(digestA);
+    expect(sha256Bytes(firstSink.toUint8())).toBe(digestA);
+
+    const secondSink = new MemorySink();
+    const secondDone = await client.download('story-2', secondSink);
+    expect(secondDone.sha256).toBe(digestB);
+    expect(sha256Bytes(secondSink.toUint8())).toBe(digestB);
+    const repository = new ContentRepository(createMemoryBackend());
+    await importVerifiedStory({ bytes: firstSink.toUint8(), expectedSha256: digestA, published: true, repository });
+    await importVerifiedStory({ bytes: secondSink.toUint8(), expectedSha256: digestB, published: true, repository });
+    expect((await repository.list()).map(item => item.id).sort()).toEqual(['story-1', 'story-2']);
+    expect((await repository.get('story-1'))?.words.map(word => word.startMs)).toEqual(first.content.words.map(word => word.startMs));
+    expect((await repository.get('story-2'))?.words.map(word => word.startMs)).toEqual(
+      secondStory.content.words.map(word => word.startMs),
+    );
+  });
+
   it('moves an .lsb across a real TCP loopback', async () => {
     const made = story('story-1', 'Olá um dois três', 'Saudação', 90);
     const packed = zipStore(buildLsbFiles(made.content, made.audio, 'android'));

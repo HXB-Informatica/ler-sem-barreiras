@@ -96,9 +96,10 @@ export function DistributeScreen({ repository, files, onBack }: Props) {
         </View>
       ))}
       {state.connected.map(device => (
-        <Text key={device.deviceId} style={styles.meta}>
-          Dispositivo ligado: {device.deviceName}
-        </Text>
+        <View key={device.deviceId} style={styles.card}>
+          <Text style={styles.rowTitle}>Dispositivo ligado: {device.deviceName}</Text>
+          <Button label="Terminar ligação" onPress={() => void session.disconnect(device.deviceId)} variant="danger" />
+        </View>
       ))}
       {state.transfers.map(item => (
         <View key={item.transferId} style={styles.card}>

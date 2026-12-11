@@ -4,7 +4,7 @@ A distribuição não cria contas nem envia histórias para fora da rede dos tab
 
 ## Quem pode receber
 
-Encontrar o servidor na rede não chega. O receptor tem de apresentar o código que está no ecrã do professor e o professor tem de tocar em **Autorizar**. Um código errado ou expirado é recusado sem ficar pendente. Um token antigo, depois de revogado, também é recusado.
+Encontrar o servidor na rede não chega. O receptor tem de apresentar o código que está no ecrã do professor e o professor tem de tocar em **Autorizar**. Um código errado ou expirado é recusado sem ficar pendente. Um token antigo, depois de revogado, também é recusado. Revogar ou terminar a ligação fecha o socket dessa sessão; exigir novo emparelhamento revoga todos e fecha as ligações abertas.
 
 O código não vai no anúncio NSD. Vai no ecrã, no QR ou é ditado.
 

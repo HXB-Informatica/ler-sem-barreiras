@@ -33,7 +33,7 @@ A ligação directa entre tablets fica por validar num equipamento que a suporte
 | --- | --- |
 | A — dois aparelhos na mesma rede local | Protocolo e importação comprovados em TCP local. Falta a passagem entre dois tablets ou emuladores. |
 | B — ligação directa sem router | Implementada com os pedidos oficiais do Android. Não executada em hardware. |
-| C — várias histórias | O receptor pede uma a uma e importa cada pacote válido. O teste automático cobre um pacote completo e a biblioteca pré-existente. |
+| C — várias histórias | O teste automático transfere duas histórias em sequência, importa as duas e confirma os tempos das palavras. Uma segunda transferência na mesma ligação, enquanto a primeira ainda envia, é recusada. |
 | D — ligação interrompida | Comprovado: o parcial fica, a biblioteca não muda, a retoma completa o SHA-256. |
 | E — segurança | Comprovado: sem autorização não há catálogo nem ficheiro; token revogado é recusado; SHA-256 errado não importa. |
 | F — persistência | A importação usa o repositório normal (`content.json` + `audio.wav`). Reiniciar a aplicação relê essa biblioteca. Não foi feito um ciclo de processo Android nesta fase. |

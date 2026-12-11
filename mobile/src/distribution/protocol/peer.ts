@@ -88,6 +88,7 @@ export class ServerPeer {
   private remote: { deviceId: string; deviceName: string } | null = null;
   private stopStream = false;
   private closed = false;
+  private busy = false;
   private activeTransfer: string | null = null;
 
   constructor(
@@ -137,7 +138,18 @@ export class ServerPeer {
     this.hooks.onRejected?.({ ...device, reason: 'rejected' });
   }
 
-  cancelActive(reason = 'O professor interrompeu a transferência.'): void {
+  remoteDeviceId(): string | null {
+    return this.remote?.deviceId ?? this.pending?.deviceId ?? null;
+  }
+
+  activeTransferId(): string | null {
+    return this.activeTransfer;
+  }
+
+  cancelActive(reason = 'O professor interrompeu a transferência.', transferId?: string): void {
+    if (transferId && this.activeTransfer !== transferId) {
+      return;
+    }
     this.stopStream = true;
     if (this.activeTransfer) {
       this.send(FrameType.CANCEL, { transferId: this.activeTransfer, reason } satisfies CancelMessage);
@@ -237,7 +249,17 @@ export class ServerPeer {
       }
       if (type === FrameType.TRANSFER_REQUEST) {
         const request = decodeJson<TransferRequestMessage>(payload);
-        void Promise.resolve().then(() => this.stream(request));
+        if (this.busy) {
+          this.sendError(ErrorCode.BUSY, 'Já existe uma transferência em curso nesta ligação.');
+          return;
+        }
+        this.busy = true;
+        this.stopStream = false;
+        void Promise.resolve()
+          .then(() => this.stream(request))
+          .finally(() => {
+            this.busy = false;
+          });
       }
     } catch (error) {
       this.fail(ErrorCode.PROTOCOL, messageOf(error));
@@ -321,7 +343,6 @@ export class ServerPeer {
       return;
     }
     const chunkSize = this.hooks.chunkSize ?? DEFAULT_CHUNK_BYTES;
-    this.stopStream = false;
     this.activeTransfer = request.transferId;
     this.send(FrameType.TRANSFER_READY, {
       transferId: request.transferId,

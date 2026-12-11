@@ -70,6 +70,7 @@ export class ShareSession {
   private readonly packed = new Map<string, Packed>();
   private selected = new Set<string>();
   private challenge: PairingChallenge | null = null;
+  private directCredentials: { ssid?: string; passphrase?: string } = {};
   private deviceId = '';
   private deviceName = 'Tablet';
   private stopEvents: Array<() => void> = [];
@@ -127,6 +128,7 @@ export class ShareSession {
       this.publish({ ...this.snapshot, phase: 'error', message: 'Escolha pelo menos uma história com narração.' });
       return;
     }
+    this.directCredentials = {};
     this.publish({ ...this.snapshot, phase: 'starting', message: 'A preparar as histórias e a abrir o servidor…' });
     try {
       await requestLocalPermissions();
@@ -147,6 +149,7 @@ export class ShareSession {
         linkDetail = linked.message;
         ssid = linked.ssid ?? undefined;
         passphrase = linked.passphrase ?? undefined;
+        this.directCredentials = ssid && passphrase ? { ssid, passphrase } : {};
         if (linked.address) {
           addresses = [linked.address, ...addresses.filter(item => item !== linked.address)];
         } else {
@@ -226,19 +229,46 @@ export class ShareSession {
 
   async revoke(deviceId: string): Promise<void> {
     await new TrustedDeviceStore(this.files).revoke(deviceId);
+    await this.dropDevice(deviceId);
     await this.reloadTrusted();
-    this.publish({ ...this.snapshot, message: 'Autorização revogada. Esse tablet tem de emparelhar outra vez.' });
+    this.publish({
+      ...this.snapshot,
+      pending: this.snapshot.pending.filter(item => item.deviceId !== deviceId),
+      connected: this.snapshot.connected.filter(item => item.deviceId !== deviceId),
+      message: 'Autorização revogada. Esse tablet tem de emparelhar outra vez.',
+    });
+  }
+
+  async disconnect(deviceId: string): Promise<void> {
+    await this.dropDevice(deviceId);
+    this.publish({
+      ...this.snapshot,
+      pending: this.snapshot.pending.filter(item => item.deviceId !== deviceId),
+      connected: this.snapshot.connected.filter(item => item.deviceId !== deviceId),
+      message: 'Ligação terminada.',
+    });
   }
 
   async requireNewPairing(): Promise<void> {
     await new TrustedDeviceStore(this.files).revokeAll();
+    const ids = [...this.peers.keys()];
+    this.peers.forEach(peer => peer.close());
+    this.peers.clear();
+    if (distributionAvailable()) {
+      await Promise.all(ids.map(id => requireDistribution().close(id).catch(() => undefined)));
+    }
     await this.refreshCode();
     await this.reloadTrusted();
-    this.publish({ ...this.snapshot, message: 'Todos os tablets conhecidos têm de emparelhar outra vez.' });
+    this.publish({
+      ...this.snapshot,
+      pending: [],
+      connected: [],
+      message: 'Todos os tablets conhecidos têm de emparelhar outra vez.',
+    });
   }
 
   cancelTransfer(transferId: string): void {
-    this.peers.forEach(peer => peer.cancelActive());
+    this.peers.forEach(peer => peer.cancelActive('O professor interrompeu a transferência.', transferId));
     this.publish({
       ...this.snapshot,
       transfers: this.snapshot.transfers.map(item =>
@@ -273,6 +303,7 @@ export class ShareSession {
       transfers: [],
       linkMode: 'off',
     });
+    this.directCredentials = {};
   }
 
   private listen(): void {
@@ -292,9 +323,21 @@ export class ShareSession {
         });
       }),
       onDistribution('lsb-close', event => {
-        if (event.connectionId) {
-          this.peers.delete(event.connectionId);
+        if (!event.connectionId) {
+          return;
         }
+        const peer = this.peers.get(event.connectionId);
+        const deviceId = peer?.remoteDeviceId();
+        this.peers.delete(event.connectionId);
+        if (!deviceId) {
+          return;
+        }
+        this.publish({
+          ...this.snapshot,
+          pending: this.snapshot.pending.filter(item => item.deviceId !== deviceId),
+          connected: this.snapshot.connected.filter(item => item.deviceId !== deviceId),
+          message: 'A ligação terminou.',
+        });
       }),
     );
   }
@@ -446,12 +489,29 @@ export class ShareSession {
       code: this.challenge.code,
       fingerprint: this.snapshot.fingerprint,
       expiresAtEpochMs: this.challenge.expiresAtEpochMs,
+      ...(this.directCredentials.ssid && this.directCredentials.passphrase
+        ? { ssid: this.directCredentials.ssid, passphrase: this.directCredentials.passphrase }
+        : {}),
     });
     try {
       const qrPng = await requireDistribution().qrPng(payload);
       this.publish({ ...this.snapshot, qrPng });
     } catch {
       // The pairing code remains usable when the QR cannot be drawn.
+    }
+  }
+
+  private async dropDevice(deviceId: string): Promise<void> {
+    const closing: string[] = [];
+    this.peers.forEach((peer, id) => {
+      if (peer.remoteDeviceId() === deviceId) {
+        peer.close();
+        closing.push(id);
+      }
+    });
+    closing.forEach(id => this.peers.delete(id));
+    if (distributionAvailable()) {
+      await Promise.all(closing.map(id => requireDistribution().close(id).catch(() => undefined)));
     }
   }
 

@@ -333,6 +333,11 @@ export class ReceiveSession {
             });
           }
         }),
+        onDistribution('lsb-close', event => {
+          if (event.connectionId === connectionId) {
+            client.close();
+          }
+        }),
       );
       await requireDistribution().arm(connectionId);
       await client.hello();
