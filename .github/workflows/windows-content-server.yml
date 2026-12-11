@@ -1,0 +1,37 @@
+name: Windows content server
+
+on:
+  pull_request:
+    paths:
+      - "windows/content-server/**"
+      - "mobile/src/distribution/protocol/**"
+      - "mobile/src/core/lsb.ts"
+      - ".github/workflows/windows-content-server.yml"
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows/content-server/package-lock.json
+      - name: Install
+        working-directory: windows/content-server
+        run: npm ci
+      - name: Test
+        working-directory: windows/content-server
+        run: npm test
+      - name: Package
+        working-directory: windows/content-server
+        run: npm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ler-sem-barreiras-servidor
+          path: |
+            windows/content-server/dist/LerSemBarreirasServidor.exe
+            windows/content-server/dist/portable/**
+          if-no-files-found: error
