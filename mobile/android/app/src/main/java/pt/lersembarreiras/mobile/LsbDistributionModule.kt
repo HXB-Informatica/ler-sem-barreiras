@@ -345,9 +345,37 @@ class LsbDistributionModule(private val ctx: ReactApplicationContext) : ReactCon
         try {
             val file = PathSafety.resolve(root(), path)
             file.parentFile?.mkdirs()
+            val decoded = Base64.decode(data, Base64.DEFAULT)
             RandomAccessFile(file, "rw").use { random ->
                 random.seek(offset.toLong())
-                random.write(Base64.decode(data, Base64.DEFAULT))
+                random.write(decoded)
+            }
+            promise.resolve(null)
+        } catch (error: Exception) {
+            promise.reject("FILES", error.message, error)
+        }
+    }
+
+    @ReactMethod
+    fun truncate(path: String, length: Double, promise: Promise) {
+        try {
+            val file = PathSafety.resolve(root(), path)
+            file.parentFile?.mkdirs()
+            RandomAccessFile(file, "rw").use { random ->
+                random.setLength(length.toLong())
+            }
+            promise.resolve(null)
+        } catch (error: Exception) {
+            promise.reject("FILES", error.message, error)
+        }
+    }
+
+    @ReactMethod
+    fun syncFile(path: String, promise: Promise) {
+        try {
+            val file = PathSafety.resolve(root(), path)
+            RandomAccessFile(file, "rw").use { random ->
+                random.fd.sync()
             }
             promise.resolve(null)
         } catch (error: Exception) {

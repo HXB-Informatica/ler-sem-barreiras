@@ -238,6 +238,12 @@ export class ReceiveSession {
               }
             : undefined;
         const received = await client.download(resource.id, sink, offset, prime);
+        const storedSize = Number(await requireDistribution().fileSize(path));
+        if (storedSize !== resource.sizeBytes) {
+          throw new Error(
+            `O ficheiro guardado tem ${storedSize} bytes e o original tem ${resource.sizeBytes}. Nada foi importado.`,
+          );
+        }
         const actual = await requireDistribution().sha256File(path);
         if (actual.toLowerCase() !== received.sha256.toLowerCase()) {
           throw new Error('A soma SHA-256 da história recebida não coincide. Nada foi importado.');
