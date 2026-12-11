@@ -147,13 +147,21 @@ describe('ContentRepository', () => {
     const reads = countingReads(files);
     const reopened = new ContentRepository(files);
     const items = await reopened.listSummaries();
-    expect(items.map(item => item.title)).toEqual(['Primeira', 'Segunda']);
+    // save() replaces updatedAtEpochMs with Date.now(). Two saves in the same
+    // millisecond keep insertion order; a later millisecond puts the newer story first.
+    expect(items.map(item => item.title).sort()).toEqual(['Primeira', 'Segunda']);
+    expect(items[0].updatedAtEpochMs).toBeGreaterThanOrEqual(items[1].updatedAtEpochMs);
     expect(reads.content).toBe(0);
     expect(await reopened.listReadySummaries()).toHaveLength(2);
 
     await reopened.save(story('one', 'Primeira revista', 30));
     const afterSave = new ContentRepository(files);
-    expect((await afterSave.listSummaries()).map(item => item.title)).toEqual(['Primeira revista', 'Segunda']);
+    const revised = await afterSave.listSummaries();
+    expect(revised.map(item => item.title).sort()).toEqual(['Primeira revista', 'Segunda']);
+    expect(revised[0].updatedAtEpochMs).toBeGreaterThanOrEqual(revised[1].updatedAtEpochMs);
+    expect(revised.find(item => item.id === 'one')?.updatedAtEpochMs).toBeGreaterThanOrEqual(
+      revised.find(item => item.id === 'two')?.updatedAtEpochMs ?? 0,
+    );
     expect(reads.content).toBe(0);
 
     await afterSave.delete('two');

@@ -5,6 +5,7 @@ import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.provider.Settings
 import android.util.Base64
+import android.util.Log
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -22,9 +23,11 @@ import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
@@ -125,9 +128,11 @@ class LsbDistributionModule(private val ctx: ReactApplicationContext) : ReactCon
                 val context = SSLContext.getInstance("TLS")
                 context.init(null, arrayOf<TrustManager>(fingerprintTrust(expectedFingerprint)), java.security.SecureRandom())
                 val socket = context.socketFactory.createSocket() as SSLSocket
+                allowConcurrentTls(socket)
                 socket.connect(InetSocketAddress(host, port), 15_000)
                 socket.enabledProtocols = socket.supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }.toTypedArray()
                 socket.startHandshake()
+                socket.soTimeout = 200
                 val id = remember(socket, "client")
                 promise.resolve(id)
             } catch (error: Exception) {
@@ -150,19 +155,12 @@ class LsbDistributionModule(private val ctx: ReactApplicationContext) : ReactCon
 
     @ReactMethod
     fun writeBase64(connectionId: String, data: String, promise: Promise) {
-        executor.execute {
-            try {
-                val conn = connections[connectionId] ?: throw IllegalStateException("A ligação já não existe.")
-                val bytes = Base64.decode(data, Base64.DEFAULT)
-                synchronized(conn.output) {
-                    conn.output.write(bytes)
-                    conn.output.flush()
-                }
-                promise.resolve(null)
-            } catch (error: Exception) {
-                promise.reject("DIST", error.message ?: "Não foi possível enviar dados.", error)
-            }
+        val conn = connections[connectionId]
+        if (conn == null) {
+            promise.reject("DIST", "A ligação já não existe.", null)
+            return
         }
+        conn.outgoing.add(Outgoing(Base64.decode(data, Base64.DEFAULT), promise))
     }
 
     @ReactMethod
@@ -403,7 +401,16 @@ class LsbDistributionModule(private val ctx: ReactApplicationContext) : ReactCon
         while (running.get()) {
             try {
                 val client = socket.accept() as SSLSocket
-                client.startHandshake()
+                allowConcurrentTls(client)
+                client.soTimeout = 15_000
+                try {
+                    client.startHandshake()
+                } catch (error: Exception) {
+                    runCatching { client.close() }
+                    if (!running.get()) break
+                    continue
+                }
+                client.soTimeout = 200
                 remember(client, "server")
             } catch (_: Exception) {
                 if (!running.get()) break
@@ -427,8 +434,20 @@ class LsbDistributionModule(private val ctx: ReactApplicationContext) : ReactCon
         val buffer = ByteArray(48 * 1024)
         try {
             while (true) {
-                conn.permits.acquire()
-                val read = conn.input.read(buffer)
+                flushOutgoing(conn)
+                if (!conn.permits.tryAcquire(30, TimeUnit.MILLISECONDS)) {
+                    continue
+                }
+                val read = try {
+                    conn.input.read(buffer)
+                } catch (error: Exception) {
+                    if (isReadTimeout(error)) {
+                        conn.permits.release()
+                        continue
+                    }
+                    Log.w("LsbDist", "A leitura fechou a ligação", error)
+                    break
+                }
                 if (read < 0) break
                 val map = Arguments.createMap()
                 map.putString("connectionId", conn.id)
@@ -442,8 +461,57 @@ class LsbDistributionModule(private val ctx: ReactApplicationContext) : ReactCon
         }
     }
 
+    private fun flushOutgoing(conn: Conn) {
+        while (true) {
+            val item = conn.outgoing.poll() ?: return
+            try {
+                synchronized(conn.output) {
+                    conn.output.write(item.bytes)
+                    conn.output.flush()
+                }
+                if (item.bytes.size <= 2048) {
+                    Log.i("LsbDist", "wrote ${item.bytes.size}")
+                }
+                item.promise.resolve(null)
+            } catch (error: Exception) {
+                item.promise.reject("DIST", error.message ?: "Não foi possível enviar dados.", error)
+                throw error
+            }
+        }
+    }
+
+    private fun allowConcurrentTls(socket: SSLSocket) {
+        runCatching {
+            val method = Class.forName("org.conscrypt.Conscrypt").getMethod(
+                "setUseEngineSocket",
+                javax.net.ssl.SSLSocket::class.java,
+                Boolean::class.javaPrimitiveType,
+            )
+            method.invoke(null, socket, true)
+        }
+    }
+
+    private fun isReadTimeout(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is java.net.SocketTimeoutException) {
+                return true
+            }
+            val message = current.message?.lowercase().orEmpty()
+            if (message.contains("read timed out") || message.contains("timeout")) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+
     private fun closeConnection(id: String, reason: String) {
         val conn = connections.remove(id) ?: return
+        while (true) {
+            val item = conn.outgoing.poll() ?: break
+            item.promise.reject("DIST", "A ligação já não existe.", null)
+        }
         runCatching { conn.socket.close() }
         val map = Arguments.createMap()
         map.putString("connectionId", id)
@@ -510,12 +578,15 @@ class LsbDistributionModule(private val ctx: ReactApplicationContext) : ReactCon
 
     private fun root(): File = File(ctx.filesDir, "lsb").apply { mkdirs() }
 
+    private class Outgoing(val bytes: ByteArray, val promise: Promise)
+
     private class Conn(
         val id: String,
         val socket: SSLSocket,
         val input: java.io.InputStream,
         val output: java.io.OutputStream,
         val permits: Semaphore = Semaphore(0),
+        val outgoing: ConcurrentLinkedQueue<Outgoing> = ConcurrentLinkedQueue(),
     )
 
 }

@@ -36,6 +36,33 @@ export function DistributeScreen({ repository, files, onBack }: Props) {
       <Text style={styles.status} accessibilityRole="text">
         {label(state.phase)} — {state.message}
       </Text>
+      {state.pending.map(device => (
+        <View key={device.deviceId} style={styles.card}>
+          <Text style={styles.rowTitle}>{device.deviceName}</Text>
+          <Text style={styles.meta}>A aguardar autorização</Text>
+          <View style={styles.inline}>
+            <Button label="Autorizar" onPress={() => void session.approve(device.deviceId)} />
+            <Button label="Recusar" onPress={() => session.reject(device.deviceId)} variant="danger" />
+          </View>
+        </View>
+      ))}
+      {state.connected.map(device => (
+        <View key={device.deviceId} style={styles.card}>
+          <Text style={styles.rowTitle}>Dispositivo ligado: {device.deviceName}</Text>
+          <Button label="Terminar ligação" onPress={() => void session.disconnect(device.deviceId)} variant="danger" />
+        </View>
+      ))}
+      {state.transfers.map(item => (
+        <View key={item.transferId} style={styles.card}>
+          <Text style={styles.rowTitle}>{item.title}</Text>
+          <Text style={styles.meta}>
+            {item.status} {item.total > 0 ? `${Math.min(100, Math.round((item.sent / item.total) * 100))}%` : ''}
+          </Text>
+          {item.status.includes('curso') ? (
+            <Button label="Interromper" onPress={() => session.cancelTransfer(item.transferId)} variant="danger" />
+          ) : null}
+        </View>
+      ))}
       {state.phase !== 'available' ? (
         <View>
           {state.stories.map(item => (
@@ -85,33 +112,6 @@ export function DistributeScreen({ repository, files, onBack }: Props) {
           </View>
         </View>
       )}
-      {state.pending.map(device => (
-        <View key={device.deviceId} style={styles.card}>
-          <Text style={styles.rowTitle}>{device.deviceName}</Text>
-          <Text style={styles.meta}>A aguardar autorização</Text>
-          <View style={styles.inline}>
-            <Button label="Autorizar" onPress={() => void session.approve(device.deviceId)} />
-            <Button label="Recusar" onPress={() => session.reject(device.deviceId)} variant="danger" />
-          </View>
-        </View>
-      ))}
-      {state.connected.map(device => (
-        <View key={device.deviceId} style={styles.card}>
-          <Text style={styles.rowTitle}>Dispositivo ligado: {device.deviceName}</Text>
-          <Button label="Terminar ligação" onPress={() => void session.disconnect(device.deviceId)} variant="danger" />
-        </View>
-      ))}
-      {state.transfers.map(item => (
-        <View key={item.transferId} style={styles.card}>
-          <Text style={styles.rowTitle}>{item.title}</Text>
-          <Text style={styles.meta}>
-            {item.status} {item.total > 0 ? `${Math.min(100, Math.round((item.sent / item.total) * 100))}%` : ''}
-          </Text>
-          {item.status.includes('curso') ? (
-            <Button label="Interromper" onPress={() => session.cancelTransfer(item.transferId)} variant="danger" />
-          ) : null}
-        </View>
-      ))}
       {state.trusted.filter(item => !item.revoked).map(device => (
         <View key={device.deviceId} style={styles.inline}>
           <Text style={styles.meta}>{device.name}</Text>
